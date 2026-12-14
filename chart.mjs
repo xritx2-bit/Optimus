@@ -20,7 +20,7 @@ process.once('message', ({ rows, range, now, span }) => {
     '#94f0cc',
   );
   Object.entries({
-    cpu: 'Process CPU %',
+    cpu: 'JVM CPU % (normalized)',
     ram: 'Heap %',
     tps: 'TPS',
     mspt: 'MSPT',

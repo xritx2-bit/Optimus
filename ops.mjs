@@ -9,7 +9,7 @@ import { renderChart } from './render.mjs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 export const spans = { '15m': 900, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800 };
 const keys =
-  'cpu hostCpu hostRam tps mspt heap allocated max players capacity ping chunks entities uptime disk gc gcMs'.split(
+  'cpu hostCpu hostRam tps mspt heap allocated max players capacity ping chunks entities uptime disk gc gcMs containerCpu processCoreCpu cpuQuota sampleSeconds containerMiB limitMiB'.split(
     ' ',
   );
 const id = (v) => typeof v === 'string' && /^\d{17,20}$/.test(v);
@@ -514,6 +514,38 @@ export async function openOps(env) {
       if (action === 'history')
         return Object.hasOwn(spans, value || '1h') ? plot(value || '1h') : 'Unknown range';
       if (action === 'refresh') return refresh();
+      if (r && action === 'cpu') {
+        const lines = [];
+        if (r.containerCpu != null)
+          lines.push(
+            'Container CPU   ' +
+              n(r.containerCpu) +
+              '%' +
+              (r.cpuQuota
+                ? ' / ' + n(r.cpuQuota) + '%   ·   ' + n((100 * r.containerCpu) / r.cpuQuota) + '% of quota'
+                : '') +
+              (r.sampleSeconds ? '   ·   ' + n(r.sampleSeconds) + ' s average' : ''),
+          );
+        if (r.processCoreCpu != null)
+          lines.push('Java process   ' + n(r.processCoreCpu) + '%   ·   100% per core');
+        lines.push('JVM normalized   ' + (r.cpu == null ? 'N/A' : n(r.cpu) + '%'));
+        return lines.join('\n');
+      }
+      if (r && action === 'ram')
+        return (
+          (r.containerMiB != null
+            ? 'Container   ' +
+              n(r.containerMiB / 1024) +
+              ' GiB' +
+              (r.limitMiB ? ' / ' + n(r.limitMiB / 1024) + ' GiB' : '') +
+              '\n'
+            : '') +
+          'JVM heap   ' +
+          n(r.heap) +
+          ' / ' +
+          n(r.max) +
+          ' MiB'
+        );
       return r && ['cpu', 'ram', 'tps', 'mspt'].includes(action)
         ? action + ' ' + n(r[action]) + (['ram', 'cpu'].includes(action) ? '%' : '')
         : report();

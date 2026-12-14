@@ -100,20 +100,20 @@ export function dashboard(r, status, settings, extra = '', compact = false) {
         field('Players', players, true),
         field('TPS', num(r.tps) + ' / 20', true),
         field('Tick time', num(r.mspt, ' ms'), true),
-        field('Process CPU', num(r.cpu, '%'), true),
+        field('JVM CPU · normalized', num(r.cpu, '%'), true),
         field('JVM heap', num(r.ram, '%'), true),
         field('Mean ping', num(r.ping, ' ms'), true),
         field(
-          'Memory  ·  MiB',
+          'JVM heap  ·  MiB',
           'Used ' + num(r.heap) + '   ·   Allocated ' + num(r.allocated) + '   ·   Limit ' + num(r.max),
         ),
         field(
-          'Host',
+          'JVM environment',
           'CPU ' +
             num(r.hostCpu, '%') +
             '   ·   RAM ' +
             num(r.hostRam, '%') +
-            '   ·   Disk ' +
+            '   ·   Filesystem ' +
             num(r.disk, '%'),
         ),
         field('World', num(r.chunks) + ' chunks   ·   ' + num(r.entities) + ' entities'),
@@ -122,6 +122,39 @@ export function dashboard(r, status, settings, extra = '', compact = false) {
           'Uptime ' + num(r.uptime, ' s') + '   ·   GC ' + num(r.gc) + ' runs / ' + num(r.gcMs, ' ms'),
         ),
       ];
+  if (!compact) {
+    const usage = [];
+    if (r.containerCpu != null)
+      usage.push(
+        field(
+          'Container CPU  ·  100% per core',
+          num(r.containerCpu, '%') +
+            (r.cpuQuota
+              ? ' / ' +
+                num(r.cpuQuota, '%') +
+                '   ·   ' +
+                num((100 * r.containerCpu) / r.cpuQuota, '%') +
+                ' of quota'
+              : '') +
+            (r.sampleSeconds ? '   ·   ' + num(r.sampleSeconds, ' s average') : ''),
+        ),
+      );
+    else if (r.processCoreCpu != null)
+      usage.push(
+        field(
+          'Java process CPU  ·  100% per core',
+          num(r.processCoreCpu, '%') + '   ·   Container reading unavailable',
+        ),
+      );
+    if (r.containerMiB != null)
+      usage.push(
+        field(
+          'Container memory',
+          num(r.containerMiB / 1024, ' GiB') + (r.limitMiB ? ' / ' + num(r.limitMiB / 1024, ' GiB') : ''),
+        ),
+      );
+    fields.splice(3, 0, ...usage);
+  }
   if (extra) fields.push(field('Diagnostics', extra));
   const result = card(
     compact ? 'Server status' : 'Server vitals',
