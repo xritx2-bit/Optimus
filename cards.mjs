@@ -1,3 +1,4 @@
+import { uptimeText } from './panel.mjs';
 import { bundles } from './provision.mjs';
 const mint = 0x39cda3,
   violet = 0x9484ff,
@@ -93,6 +94,7 @@ export function dashboard(r, status, settings, extra = '', compact = false) {
       : load >= settings.warn || r.tps < 19 || status !== 'Online'
         ? gold
         : mint;
+  const meter = (v) => v == null ? 'Telemetry unavailable' : '▰'.repeat(Math.max(0, Math.min(10, Math.round(v / 10)))) + '▱'.repeat(10 - Math.max(0, Math.min(10, Math.round(v / 10)))) + ' ' + num(v, '%');
   const players = num(r.players) + ' / ' + num(r.capacity);
   const fields = compact
     ? [field('Players', players, true), field('Version', r.version, true)]
@@ -101,11 +103,11 @@ export function dashboard(r, status, settings, extra = '', compact = false) {
         field('TPS', num(r.tps) + ' / 20', true),
         field('Tick time', num(r.mspt, ' ms'), true),
         field('Mean ping', num(r.ping, ' ms'), true),
-        field('Container CPU', num(r.containerCpu, '%') + ' / ' + num(r.cpuQuota, '%') + ' · ' + num(r.cpu, '%') + ' of quota'),
-        field('Container RAM', num(r.containerMiB == null ? null : r.containerMiB / 1024, ' GiB') + ' / ' + num(r.limitMiB == null ? null : r.limitMiB / 1024, ' GiB') + ' · ' + num(r.ram, '%')),
-        field('Container disk', num(r.diskUsedMiB == null ? null : r.diskUsedMiB / 1024, ' GiB') + ' / ' + num(r.diskLimitMiB == null ? null : r.diskLimitMiB / 1024, ' GiB') + ' · ' + num(r.disk, '%')),
+        field('Container CPU', num(r.containerCpu, '%') + ' / ' + num(r.cpuQuota, '%') + ' · ' + meter(r.cpu) + ' of quota'),
+        field('Container RAM', num(r.containerMiB == null ? null : r.containerMiB / 1024, ' GiB') + ' / ' + num(r.limitMiB == null ? null : r.limitMiB / 1024, ' GiB') + ' · ' + meter(r.ram)),
+        field('Container disk', num(r.diskUsedMiB == null ? null : r.diskUsedMiB / 1024, ' GiB') + ' / ' + num(r.diskLimitMiB == null ? null : r.diskLimitMiB / 1024, ' GiB') + ' · ' + meter(r.disk)),
         field('World', num(r.chunks) + ' chunks   ·   ' + num(r.entities) + ' entities'),
-        field('Server uptime', num(r.uptime, ' s')),
+        field('Server uptime', uptimeText(r.uptime)),
       ];
   if (extra) fields.push(field('Diagnostics', extra));
   const result = card(
