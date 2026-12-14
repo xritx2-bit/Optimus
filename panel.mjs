@@ -6,14 +6,14 @@ export function panelMonitor(env, fetcher = fetch) {
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !/^[a-zA-Z0-9-]+$/.test(server))
     throw Error('Invalid panel configuration');
   const root = url.origin + '/api/client/servers/' + encodeURIComponent(server);
-  let sample, limits, limitAt = 0, busy = false;
+  let sample, limits, limitAt = 0, busy = false, healthy = false;
   const number = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
   async function get(path) {
     const response = await fetcher(root + path, {
       headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' },
       redirect: 'error', signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) throw Error('Panel HTTP ' + response.status);
+    if (!response.ok) throw Object.assign(Error('Panel HTTP error'), { code: 'HTTP_' + response.status });
     return (await response.json()).attributes;
   }
   return {
@@ -37,8 +37,15 @@ export function panelMonitor(env, fetcher = fetch) {
           ram: ram != null && memory > 0 ? ram * 100 / memory : null,
           disk: disk != null && diskLimit > 0 ? disk * 100 / diskLimit : null,
           uptime: number(r.uptime) == null ? null : r.uptime / 1000 };
-      } catch { console.warn('Optimus panel telemetry unavailable'); }
+      } catch (error) {
+        healthy = false;
+        const code = String(error.cause?.code ?? error.code ?? error.name);
+        console.warn('Optimus panel telemetry unavailable', /^[A-Za-z0-9_]+$/.test(code) ? code : 'UNKNOWN');
+        return;
+      }
       finally { busy = false; }
+      if (!healthy) console.log('Optimus panel telemetry connected');
+      healthy = true;
     },
     read() { return sample && Date.now() - sample.at <= 90000 ? sample : null; },
   };

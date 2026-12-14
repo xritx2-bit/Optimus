@@ -1,3 +1,4 @@
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { dispatch } from './controls.mjs';
 import { createServer } from 'node:http';
 import { createServer as tlsServer } from 'node:https';
@@ -73,18 +74,34 @@ export async function start(client, guild, env) {
     bridge = attachPaperBridge(server, env.PAPER_BRIDGE_SECRET, ops, env.PAPER_PREVIOUS_SECRET);
     server.listen(port, bind);
   }
+  const lag = monitorEventLoopDelay({ resolution: 20 });
+  lag.enable();
+  const seen = new Map();
+  const diagnostics = setInterval(() => {
+    const p99 = Math.round(lag.percentile(99) / 1e6);
+    const max = Math.round(lag.max / 1e6);
+    if (max > 500) console.warn('Optimus event loop delay ms', { p99, max });
+    lag.reset();
+    for (const [id, at] of seen) if (Date.now() - at > 60000) seen.delete(id);
+  }, 30000);
+  diagnostics.unref();
   async function handleManagement(i) {
     // Ignore checkout buttons before any authorization, deferral or error handling.
     if (i.customId != null && !i.customId.startsWith('optimus:')) return;
     try {
       if (i.isChatInputCommand() && !definitions.some((d) => d.name === i.commandName)) return;
+      if (i.guildId !== guild || seen.has(i.id) || i.deferred || i.replied) return;
+      seen.set(i.id, Date.now());
+      const age = Date.now() - i.createdTimestamp;
+      if (age > 1000) console.warn('Optimus interaction arrival delay ms', age);
       if (enabledIds && i.isChatInputCommand() && !enabledIds.has(i.commandId)) {
         await i.reply({ content: 'This Optimus command is outdated or was not registered successfully. Restart Optimus and check command registration logs.', flags: 64 });
         return;
       }
       await dispatch(ops, guild, i, definitions);
     } catch (e) {
-      console.warn('Management command failed', e.name);
+      console.warn('Management command failed', e.code ?? e.name, 'interaction age ms', Date.now() - i.createdTimestamp);
+      if (e.code === 10062 || e.code === 40060) return;
       if (i.deferred || i.replied) await i.editReply('Operation failed. Check settings and permissions.').catch(() => {});
       else if (i.isRepliable()) await i.reply({ content: 'Operation failed. Check settings and permissions.', flags: 64 }).catch(() => {});
     }
@@ -97,6 +114,8 @@ export async function start(client, guild, env) {
     for (const event of ['SIGINT', 'SIGTERM']) process.off(event, stop);
     client.off('interactionCreate', handleManagement);
     stopTimer();
+    clearInterval(diagnostics);
+    lag.disable();
     bridge?.stop();
     if (server) {
       server.close();
