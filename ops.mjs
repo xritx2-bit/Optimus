@@ -450,7 +450,7 @@ export async function openOps(env) {
     const duration = (input) => {
       const trimmed = input?.trim();
       if (!trimmed) return 'Not specified';
-      if (/^\\d+$/.test(trimmed)) {
+      if (/^\d+$/.test(trimmed)) {
         const seconds = Number(trimmed);
         if (!Number.isSafeInteger(seconds)) return trimmed;
         const hours = Math.floor(seconds / 3600);
@@ -463,7 +463,6 @@ export async function openOps(env) {
       return trimmed;
     };
     const started = action === 'start';
-    const finished = action === 'end';
     const content = action === 'notice' ? value : mention || undefined;
     const embed = action === 'notice' ? [] : [{
       color: started ? 0xF59E0B : 0x22C55E,
