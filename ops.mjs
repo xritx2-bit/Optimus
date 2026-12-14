@@ -9,7 +9,7 @@ import { renderChart } from './render.mjs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 export const spans = { '15m': 900, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800 };
 const keys =
-  'cpu hostCpu hostRam tps mspt heap allocated max players capacity ping chunks entities uptime disk gc gcMs containerCpu processCoreCpu cpuQuota sampleSeconds containerMiB limitMiB'.split(
+  'cpu hostCpu hostRam tps mspt heap allocated max players capacity ping chunks entities uptime disk gc gcMs containerCpu processCoreCpu cpuQuota sampleSeconds containerMiB limitMiB diskUsedMiB diskLimitMiB'.split(
     ' ',
   );
 const id = (v) => typeof v === 'string' && /^\d{17,20}$/.test(v);
@@ -21,7 +21,7 @@ export function chart(history, range = '1h') {
   if (!Object.hasOwn(spans, range)) throw Error('Unknown range');
   const rows = history
     .filter((r) => r.at >= now - span)
-    .map(({ at, cpu, ram, tps, mspt, players, ping }) => ({ at, cpu, ram, tps, mspt, players, ping }));
+    .map(({ at, cpu, ram, tps, mspt, players, ping, container }) => ({ at, cpu: container ? cpu : null, ram: container ? ram : null, tps, mspt, players, ping }));
   return renderChart({ rows, now, span, range });
 }
 export const channels =
@@ -137,13 +137,22 @@ export async function openOps(env) {
     return state();
   };
   const live = () => (linked && last && Date.now() - last.at <= 90000 ? last : null);
+  const announcement = env.OPTIMUS_ANNOUNCEMENT_CHANNEL_ID?.trim();
+  const monitoring = env.OPTIMUS_MONITORING_CHANNEL_ID?.trim();
+  if ((announcement && !id(announcement)) || (monitoring && !id(monitoring)) ||
+      (announcement && announcement === monitoring)) throw Error('Invalid channel routing');
+  const route = (key) => key === 'news' ? announcement || c.channels.news :
+    ['status', 'vitals', 'history', 'bridge', 'chat', 'joins', 'updates'].includes(key)
+      ? monitoring || c.channels[key] : c.channels[key];
   async function channel(key) {
-    const target = c.channels[key];
+    const target = route(key);
+    if (key !== 'news' && announcement && target === announcement) return;
+    if (key === 'news' && monitoring && target === monitoring) return;
     if (!target || !client?.isReady()) return;
     const ch = await client.channels.fetch(target);
-    if (ch?.guildId !== guild || ch.type !== 0 || target !== c.channels[key]) return;
+    if (ch?.guildId !== guild || ch.type !== 0 || target !== route(key)) return;
     if (
-      !['news', 'updates', 'status', 'bridge'].includes(key) &&
+      !['news', 'updates', 'status', 'bridge'].includes(key) && !(monitoring && target === monitoring && ['vitals', 'history', 'chat', 'joins'].includes(key)) &&
       ch.permissionsFor(ch.guild.roles.everyone)?.has('ViewChannel') !== false
     )
       return;
@@ -176,19 +185,16 @@ export async function openOps(env) {
     const bar = (v) =>
       v == null
         ? 'N/A'
-        : '█'.repeat(Math.round(v / 10)) + '░'.repeat(10 - Math.round(v / 10)) + ' ' + n(v) + '%';
+        : '█'.repeat(Math.min(10, Math.round(v / 10))) + '░'.repeat(10 - Math.min(10, Math.round(v / 10))) + ' ' + n(v) + '%';
     return [
       status() + ' · ' + r.version,
-      'Process CPU ' + bar(r.cpu),
-      'Heap ' + bar(r.ram),
-      'Used / allocated / max MiB   ' + [r.heap, r.allocated, r.max].map(n).join(' / '),
-      'Host CPU ' + bar(r.hostCpu),
-      'Host RAM ' + bar(r.hostRam),
-      'Disk ' + bar(r.disk),
+      'Container CPU ' + bar(r.cpu) + ' · ' + n(r.containerCpu) + '% / ' + n(r.cpuQuota) + '%',
+      'Container RAM ' + bar(r.ram) + ' · ' + n(r.containerMiB == null ? null : r.containerMiB / 1024) + ' / ' + n(r.limitMiB == null ? null : r.limitMiB / 1024) + ' GiB',
+      'Container disk ' + bar(r.disk),
       'TPS ' + n(r.tps) + ' / 20   •   MSPT ' + n(r.mspt),
       'Players ' + r.players + ' / ' + n(r.capacity) + '   •   Mean ping ' + n(r.ping) + ' ms',
       'Chunks ' + n(r.chunks) + '   •   Entities ' + n(r.entities),
-      'JVM uptime ' + n(r.uptime) + ' s   •   GC ' + n(r.gc) + ' runs / ' + n(r.gcMs) + ' ms',
+      'Server uptime ' + n(r.uptime) + ' s',
     ].join('\n');
   }
   async function plot(range) {
@@ -212,7 +218,7 @@ export async function openOps(env) {
   const outgoing = [];
   let nextRelay = 0,
     nextWarning = 0;
-  const relayEnabled = () => env.OPTIMUS_RELAY === 'true' && !!c.channels.bridge;
+  const relayEnabled = () => env.OPTIMUS_RELAY === 'true' && !!route('bridge');
   async function refresh() {
     if (refreshing || Date.now() < next) return 'Refresh already scheduled';
     refreshing = true;
@@ -247,7 +253,7 @@ export async function openOps(env) {
         post('status', { content: '', embeds: [dashboard(r, status(), c.settings, '', true)] }, true),
       );
       await safe(post('vitals', { content: '', embeds: [dashboard(r, status(), c.settings)] }, true));
-      if (c.channels.history && !rendering)
+      if (route('history') && !rendering)
         await safe(plot('1h').then((result) => post('history', { attachments: [], ...result }, true)));
       await save();
       return 'Refresh cycle finished';
@@ -343,16 +349,18 @@ export async function openOps(env) {
     r.version = data.version;
     if (['active', 'inactive', 'unknown'].includes(data.maintenanceState))
       r.maintenanceState = data.maintenanceState;
-    if (r.max && r.heap != null) r.ram = (100 * r.heap) / r.max;
+    r.cpu = r.containerCpu != null && r.cpuQuota > 0 ? 100 * r.containerCpu / r.cpuQuota : null;
+    r.ram = r.containerMiB != null && r.limitMiB > 0 ? 100 * r.containerMiB / r.limitMiB : null;
+    r.disk = r.diskUsedMiB != null && r.diskLimitMiB > 0 ? 100 * r.diskUsedMiB / r.diskLimitMiB : null;
     last = r;
     if (!c.history.length || r.at - c.history.at(-1).at >= 14500) {
       c.history.push(
-        Object.fromEntries(['at', 'cpu', 'ram', 'tps', 'mspt', 'players', 'ping'].map((k) => [k, r[k]])),
+        { ...Object.fromEntries(['at', 'cpu', 'ram', 'tps', 'mspt', 'players', 'ping'].map((k) => [k, r[k]])), container: true },
       );
       prune();
     }
     if (c.version !== r.version) {
-      if (c.version && c.channels.updates)
+      if (c.version && route('updates'))
         safe(post('updates', { content: 'Minecraft server updated to ' + r.version }));
       c.version = r.version;
     }
@@ -444,29 +452,60 @@ export async function openOps(env) {
     )
       return 'Wait for confirmed inactive Maintenance status';
     const [reason, eta] = value.split('|');
-    const content =
-      action === 'notice'
-        ? value
-        : action === 'end'
-          ? '🌸 Maintenance complete. Everfall is back online!'
-          : '🛠 Maintenance started <t:' +
-            Math.floor(Date.now() / 1000) +
-            ':F>. ' +
-            (live()?.maintenanceState === 'active'
-              ? 'The server is running with restricted access. '
-              : 'Server connection: ' + state() + '. Access may be limited. ') +
-            (reason || '') +
-            (eta ? ' · ETA ' + eta : '') +
-            '\nSorry for the interruption!';
+    const role = env.MAINTENANCE_ROLE_ID?.trim();
+    const mention = announcement && id(role) && role !== guild ? '<@&' + role + '>' : '';
+    const allowedMentions = { parse: [], roles: mention ? [role] : [] };
+    const duration = (input) => {
+      const trimmed = input?.trim();
+      if (!trimmed) return 'Not specified';
+      if (/^\d+$/.test(trimmed)) {
+        const seconds = Number(trimmed);
+        if (!Number.isSafeInteger(seconds)) return trimmed;
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const rest = seconds % 60;
+        return [hours && hours + 'h', minutes && minutes + 'm', rest && rest + 's']
+          .filter(Boolean)
+          .join(' ') || '0s';
+      }
+      return trimmed;
+    };
+    const started = action === 'start';
+    const content = action === 'notice' ? value : mention || undefined;
+    const embed = action === 'notice' ? [] : [{
+      color: started ? 0xF59E0B : 0x22C55E,
+      title: started ? '🛠️ Everfall SMP • Maintenance' : '🌸 Everfall SMP • Back Online',
+      description: started
+        ? 'Our server is currently undergoing maintenance. Thanks for your patience!'
+        : 'Maintenance is complete! The server is ready to welcome you back.',
+      fields: started
+        ? [
+            { name: 'Status', value: '🟠 Under maintenance', inline: true },
+            { name: 'Estimated duration', value: duration(eta), inline: true },
+            { name: 'Reason', value: reason?.trim() || 'Scheduled maintenance', inline: false },
+            { name: 'Server connection', value: live()?.maintenanceState === 'active'
+              ? 'Online · access restricted' : state() + ' · access may be limited', inline: false },
+          ]
+        : [{ name: 'Status', value: '🟢 Available', inline: true }],
+      timestamp: new Date().toISOString(),
+      footer: { text: 'Everfall SMP • Optimus' },
+    }];
+    const payload = action === 'notice'
+      ? { content: value }
+      : { content, embeds: embed, allowedMentions };
     maintenanceBusy = true;
     try {
-      if (!(await post('news', { content }))) return 'Check news channel';
+      if (!(await post('news', payload))) return 'Check news channel';
       if (action !== 'notice') {
-        c.window = action === 'start' ? content : null;
-        c.automatic = automatic && action === 'start';
+        c.window = started ? 'Maintenance started' : null;
+        c.automatic = automatic && started;
       }
       await audit();
-      await safe(post('maintenance', { content }));
+      // Do not send the role ping twice when both destinations are configured.
+      const maintenancePayload = { ...payload, content: action === 'notice' ? value : undefined,
+        allowedMentions: silent };
+      if (monitoring) await safe(post('status', maintenancePayload));
+      else await safe(post('maintenance', maintenancePayload));
       return 'Posted';
     } finally {
       maintenanceBusy = false;
@@ -504,7 +543,7 @@ export async function openOps(env) {
         status: status(),
         players: r ? r.players + ' / ' + n(r.capacity) : status(),
         serverinfo: r?.version ?? status(),
-        uptime: r ? 'JVM ' + n(r.uptime) + ' s' : status(),
+        uptime: r ? 'Server ' + n(r.uptime) + ' s' : status(),
         ping: 'Gateway ' + (client?.ws.ping >= 0 ? client.ws.ping + ' ms' : 'N/A'),
       }[name];
     if (!groups[name]?.split(' ').includes(action)) return 'Unknown action';
@@ -526,26 +565,11 @@ export async function openOps(env) {
                 : '') +
               (r.sampleSeconds ? '   ·   ' + n(r.sampleSeconds) + ' s average' : ''),
           );
-        if (r.processCoreCpu != null)
-          lines.push('Java process   ' + n(r.processCoreCpu) + '%   ·   100% per core');
-        lines.push('JVM normalized   ' + (r.cpu == null ? 'N/A' : n(r.cpu) + '%'));
-        return lines.join('\n');
+        return lines.join('\n') || 'Container CPU unavailable';
       }
       if (r && action === 'ram')
-        return (
-          (r.containerMiB != null
-            ? 'Container   ' +
-              n(r.containerMiB / 1024) +
-              ' GiB' +
-              (r.limitMiB ? ' / ' + n(r.limitMiB / 1024) + ' GiB' : '') +
-              '\n'
-            : '') +
-          'JVM heap   ' +
-          n(r.heap) +
-          ' / ' +
-          n(r.max) +
-          ' MiB'
-        );
+        return r.containerMiB == null ? 'Container RAM unavailable' :
+          n(r.containerMiB / 1024) + ' GiB / ' + n(r.limitMiB == null ? null : r.limitMiB / 1024) + ' GiB · ' + n(r.ram) + '%';
       return r && ['cpu', 'ram', 'tps', 'mspt'].includes(action)
         ? action + ' ' + n(r[action]) + (['ram', 'cpu'].includes(action) ? '%' : '')
         : report();

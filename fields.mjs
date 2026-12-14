@@ -93,8 +93,8 @@ const settings = {
     ['cooldown', integer('cooldown_seconds', 'Seconds between alerts (60–86400). Example: 300', 60, 86400)],
   ],
   thresholds: [
-    ['warn', integer('warning_percent', 'CPU or heap warning percentage. Must be below red.', 1, 99)],
-    ['red', integer('red_percent', 'CPU or heap red alert percentage. Must exceed warning.', 2, 100)],
+    ['warn', integer('warning_percent', 'Container CPU or RAM warning percentage. Must be below red.', 1, 99)],
+    ['red', integer('red_percent', 'Container CPU or RAM red alert percentage. Must exceed warning.', 2, 100)],
     ['high', integer('high_score', 'Minimum suspicious activity score for alerts (60–99)', 60, 99)],
     ['critical', integer('critical_score', 'Score for a critical alert. Must exceed high score.', 61, 100)],
   ],
