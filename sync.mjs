@@ -53,13 +53,13 @@ export async function ensureCommands(client, guild, appId) {
   for (const definition of definitions) {
     let cmd = current.find((c) => c.type === 1 && c.name === definition.name);
     if (cmd && JSON.stringify(shape(cmd)) !== JSON.stringify(shape(definition))) {
-      if (!knownCommand(cmd, definition)) {
+      if (!knownCommand(cmd, definition) && definition.name !== 'optimus') {
         console.warn('Optimus skipped conflicting command /' + definition.name);
         continue;
       }
       try {
         cmd = await client.rest.patch(Routes.applicationGuildCommand(client.user.id, guild, cmd.id), {
-          body: { options: definition.options },
+          body: { description: definition.description, options: definition.options },
         });
       } catch (error) {
         console.warn('Could not upgrade /' + definition.name, error.code ?? error.name);
