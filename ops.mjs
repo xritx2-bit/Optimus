@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { panelMonitor, uptimeText } from './panel.mjs';
 import { card, dashboard, response } from './cards.mjs';
 import { readInput } from './fields.mjs';
@@ -225,6 +226,7 @@ export async function openOps(env) {
     }
   }
   const outgoing = [];
+  let pendingAnnouncement, announcementCapable = false;
   let nextRelay = 0,
     nextWarning = 0;
   const relayEnabled = () => env.OPTIMUS_RELAY === 'true' && !!route('bridge');
@@ -362,6 +364,11 @@ export async function openOps(env) {
     r.ram = r.containerMiB != null && r.limitMiB > 0 ? 100 * r.containerMiB / r.limitMiB : null;
     r.disk = r.diskUsedMiB != null && r.diskLimitMiB > 0 ? 100 * r.diskUsedMiB / r.diskLimitMiB : null;
     last = r;
+    announcementCapable = data.announcementVersion === 1;
+    if (pendingAnnouncement && data.announcementAck === pendingAnnouncement.id) {
+      pendingAnnouncement.resolve('Broadcast confirmed by Minecraft.');
+      pendingAnnouncement = undefined;
+    }
     if (!c.history.length || r.at - c.history.at(-1).at >= 14500) {
       const metrics = live() ?? r;
       c.history.push(
@@ -594,6 +601,21 @@ export async function openOps(env) {
       return save();
     }
     if (name === 'maintenance') return announce(action, value, audit);
+    if (name === 'optimus' && action === 'announce') {
+      if (!r || !announcementCapable) return 'Minecraft announcement unavailable: install the compatible bridge and wait for telemetry.';
+      if (!value || value.length > 220 || /[\x00-\x1f\x7f§]/u.test(value)) return 'Invalid announcement text';
+      if (pendingAnnouncement) return 'Wait for the previous announcement';
+      const request = { id: randomUUID(), message: value, expires: Date.now() + 90000 };
+      const result = new Promise(resolve => { pendingAnnouncement = { ...request, resolve }; });
+      const timer = setTimeout(() => {
+        if (pendingAnnouncement?.id === request.id) {
+          pendingAnnouncement.resolve('Delivery not confirmed. Check Minecraft before retrying.');
+          pendingAnnouncement = undefined;
+        }
+      }, 90000);
+      timer.unref();
+      try { await audit(); return await result; } finally { clearTimeout(timer); if (pendingAnnouncement?.id === request.id) pendingAnnouncement = undefined; }
+    }
     if (name === 'security') {
       if (action === 'status')
         return 'Mining policy ' + c.mining + ' · cases ' + c.cases.length + ' · ' + status();
@@ -793,6 +815,7 @@ export async function openOps(env) {
     save,
     connect() {
       plugins.reset();
+      announcementCapable = false;
       linked = true;
       since = Date.now();
       last = null;
@@ -800,11 +823,15 @@ export async function openOps(env) {
     disconnect() {
       plugins.reset();
       outgoing.length = 0;
+      announcementCapable = false;
+      if (pendingAnnouncement) pendingAnnouncement.resolve('Bridge disconnected; delivery not confirmed.');
+      pendingAnnouncement = undefined;
       linked = false;
       lost = true;
     },
     policy: () => ({
       inventoryPage: plugins.request(),
+      ...(pendingAnnouncement && announcementCapable ? { announcement: { id: pendingAnnouncement.id, message: pendingAnnouncement.message, expires: pendingAnnouncement.expires } } : {}),
       ack: c.ack,
       relay: relayEnabled(),
       messages: relayEnabled() ? outgoing.splice(0, 5) : [],

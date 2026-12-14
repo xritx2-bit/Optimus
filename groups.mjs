@@ -4,7 +4,7 @@ export const groups = {
   maintenance: 'start end status notice',
   security: 'status alerts player evidence dismiss falsepositive mining history note',
   optimus:
-    'setup config authorize revoke permissions channels roles thresholds modules exemptions plugins diagnostics reload audit',
+    'announce setup config authorize revoke permissions channels roles thresholds modules exemptions plugins diagnostics reload audit',
 };
 export const general = 'help status players serverinfo uptime ping'.split(' ');
 export const legacy = [
