@@ -135,7 +135,7 @@ export async function dispatch(ops, guild, i, definitions) {
     (command.commandName === 'optimus' && command.options.getSubcommand(false) === 'channels')
   )
     return channelPanel(ops, i);
-  await i.deferReply(channelReply(ops, i, command) ? {} : { flags: 64 });
+  await i.deferReply(command.commandName === 'optimus' ? { flags: 64 } : channelReply(ops, i, command) ? {} : { flags: 64 });
   const result = await ops.run(command);
   await i.editReply({
     allowedMentions: { parse: [] },
