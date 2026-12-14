@@ -444,29 +444,60 @@ export async function openOps(env) {
     )
       return 'Wait for confirmed inactive Maintenance status';
     const [reason, eta] = value.split('|');
-    const content =
-      action === 'notice'
-        ? value
-        : action === 'end'
-          ? '🌸 Maintenance complete. Everfall is back online!'
-          : '🛠 Maintenance started <t:' +
-            Math.floor(Date.now() / 1000) +
-            ':F>. ' +
-            (live()?.maintenanceState === 'active'
-              ? 'The server is running with restricted access. '
-              : 'Server connection: ' + state() + '. Access may be limited. ') +
-            (reason || '') +
-            (eta ? ' · ETA ' + eta : '') +
-            '\nSorry for the interruption!';
+    const role = env.MAINTENANCE_ROLE_ID?.trim();
+    const mention = id(role) && role !== guild ? '<@&' + role + '>' : '';
+    const allowedMentions = { parse: [], roles: mention ? [role] : [] };
+    const duration = (input) => {
+      const trimmed = input?.trim();
+      if (!trimmed) return 'Not specified';
+      if (/^\\d+$/.test(trimmed)) {
+        const seconds = Number(trimmed);
+        if (!Number.isSafeInteger(seconds)) return trimmed;
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const rest = seconds % 60;
+        return [hours && hours + 'h', minutes && minutes + 'm', rest && rest + 's']
+          .filter(Boolean)
+          .join(' ') || '0s';
+      }
+      return trimmed;
+    };
+    const started = action === 'start';
+    const finished = action === 'end';
+    const content = action === 'notice' ? value : mention || undefined;
+    const embed = action === 'notice' ? [] : [{
+      color: started ? 0xF59E0B : 0x22C55E,
+      title: started ? '🛠️ Everfall SMP • Maintenance' : '🌸 Everfall SMP • Back Online',
+      description: started
+        ? 'Our server is currently undergoing maintenance. Thanks for your patience!'
+        : 'Maintenance is complete! The server is ready to welcome you back.',
+      fields: started
+        ? [
+            { name: 'Status', value: '🟠 Under maintenance', inline: true },
+            { name: 'Estimated duration', value: duration(eta), inline: true },
+            { name: 'Reason', value: reason?.trim() || 'Scheduled maintenance', inline: false },
+            { name: 'Server connection', value: live()?.maintenanceState === 'active'
+              ? 'Online · access restricted' : state() + ' · access may be limited', inline: false },
+          ]
+        : [{ name: 'Status', value: '🟢 Available', inline: true }],
+      timestamp: new Date().toISOString(),
+      footer: { text: 'Everfall SMP • Optimus' },
+    }];
+    const payload = action === 'notice'
+      ? { content: value }
+      : { content, embeds: embed, allowedMentions };
     maintenanceBusy = true;
     try {
-      if (!(await post('news', { content }))) return 'Check news channel';
+      if (!(await post('news', payload))) return 'Check news channel';
       if (action !== 'notice') {
-        c.window = action === 'start' ? content : null;
-        c.automatic = automatic && action === 'start';
+        c.window = started ? 'Maintenance started' : null;
+        c.automatic = automatic && started;
       }
       await audit();
-      await safe(post('maintenance', { content }));
+      // Do not send the role ping twice when both destinations are configured.
+      const maintenancePayload = { ...payload, content: action === 'notice' ? value : undefined,
+        allowedMentions: silent };
+      await safe(post('maintenance', maintenancePayload));
       return 'Posted';
     } finally {
       maintenanceBusy = false;
