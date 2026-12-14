@@ -62,7 +62,8 @@ export async function handleButton(config, interaction, fetcher = fetch) {
   try {
     result = await approve(config, interaction, ref, fetcher);
   } catch (error) {
-    console.warn('Everfall checkout request failed', error.name);
+    const code = error.cause?.code ?? error.code ?? error.name;
+    console.warn('Everfall checkout request failed', /^[A-Za-z0-9_]+$/.test(String(code)) ? code : 'UNKNOWN', 'origin', new URL(config.origin).hostname);
     result = 'Could not reach the Everfall checkout. Try again shortly.';
   }
   await interaction.editReply({ content: result, allowedMentions: { parse: [] } });
