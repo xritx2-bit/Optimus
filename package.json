@@ -1,0 +1,19 @@
+{
+  "name": "everfall-discord-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "discord.js": "14.28.1",
+    "ws": "8.23.2",
+    "@napi-rs/canvas": "1.2.1"
+  }
+}
