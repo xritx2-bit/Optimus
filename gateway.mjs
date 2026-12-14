@@ -77,11 +77,16 @@ export async function start(client, guild, env) {
     // Ignore checkout buttons before any authorization, deferral or error handling.
     if (i.customId != null && !i.customId.startsWith('optimus:')) return;
     try {
-      if (enabledIds && i.isChatInputCommand() && !enabledIds.has(i.commandId)) return;
+      if (i.isChatInputCommand() && !definitions.some((d) => d.name === i.commandName)) return;
+      if (enabledIds && i.isChatInputCommand() && !enabledIds.has(i.commandId)) {
+        await i.reply({ content: 'This Optimus command is outdated or was not registered successfully. Restart Optimus and check command registration logs.', flags: 64 });
+        return;
+      }
       await dispatch(ops, guild, i, definitions);
     } catch (e) {
       console.warn('Management command failed', e.name);
-      if (i.deferred) await i.editReply('Operation failed. Check settings and permissions.').catch(() => {});
+      if (i.deferred || i.replied) await i.editReply('Operation failed. Check settings and permissions.').catch(() => {});
+      else if (i.isRepliable()) await i.reply({ content: 'Operation failed. Check settings and permissions.', flags: 64 }).catch(() => {});
     }
   }
   client.on('interactionCreate', handleManagement);
