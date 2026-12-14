@@ -1,9 +1,17 @@
 import { Routes } from 'discord.js';
-import { definitions } from './groups.mjs';
+import { definitions, legacy } from './groups.mjs';
 
 function shape(c) {
-  return [c.type ?? 1, c.name, c.description, !!c.required, c.max_length ?? null,
-    (c.options ?? []).map(shape)];
+  return [
+    c.type ?? 1,
+    c.name,
+    c.description,
+    !!c.required,
+    c.max_length ?? null,
+    c.choices?.map((x) => [x.name, x.value]) ?? [],
+    c.channel_types ?? [],
+    (c.options ?? []).map(shape),
+  ];
 }
 
 export async function ensureCommands(client, guild, appId) {
@@ -13,14 +21,25 @@ export async function ensureCommands(client, guild, appId) {
   const current = await client.rest.get(route);
   const ids = new Set();
   for (const definition of definitions) {
-    let cmd = current.find(c => c.type === 1 && c.name === definition.name);
+    let cmd = current.find((c) => c.type === 1 && c.name === definition.name);
     if (cmd && JSON.stringify(shape(cmd)) !== JSON.stringify(shape(definition))) {
-      console.warn('Optimus skipped conflicting command /' + definition.name);
-      continue;
+      const previous = legacy.find((d) => d.name === definition.name);
+      if (JSON.stringify(shape(cmd)) !== JSON.stringify(shape(previous))) {
+        console.warn('Optimus skipped conflicting command /' + definition.name);
+        continue;
+      }
+      try {
+        cmd = await client.rest.patch(Routes.applicationGuildCommand(client.user.id, guild, cmd.id), {
+          body: { options: definition.options },
+        });
+      } catch (error) {
+        console.warn('Could not upgrade /' + definition.name, error.code ?? error.name);
+        continue;
+      }
     }
     if (!cmd) {
       try {
-        cmd = await client.rest.post(route, {body: definition});
+        cmd = await client.rest.post(route, { body: definition });
       } catch (error) {
         console.warn('Could not add /' + definition.name, error.code ?? error.name);
         continue;

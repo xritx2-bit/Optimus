@@ -1,3 +1,5 @@
+import { readInput } from './fields.mjs';
+import { provision } from './provision.mjs';
 import { pluginWatch } from './plugin-health.mjs';
 import { inventory } from './inventory.mjs';
 import { controls } from './controls.mjs';
@@ -469,10 +471,11 @@ export async function openOps(env) {
       maintenanceBusy = false;
     }
   }
+  let settingUp = false;
   async function run(i) {
     const name = i.commandName,
       action = i.options.getSubcommand(false),
-      value = i.options.getString('value')?.trim() ?? '';
+      value = readInput(i, action);
     const [k, v, ...more] = value.split(/\s+/);
     const uid = i.user.id;
     if (i.guildId !== guild) return 'Wrong guild';
@@ -496,7 +499,7 @@ export async function openOps(env) {
     }
     if (general.includes(name))
       return {
-        help: 'Public /status /players /serverinfo /uptime /ping. Staff /monitor history value:15m|1h|6h|24h|7d, /security evidence value:case-id. Admin /maintenance start value:reason | ETA. Owner /optimus setup.',
+        help: 'Public /status /players /serverinfo /uptime /ping. Staff /monitor history range:15m|1h|6h|24h|7d, /security evidence case:case-id. Admin /maintenance start reason and eta. Owner /optimus setup.',
         status: status(),
         players: r ? r.players + ' / ' + n(r.capacity) : status(),
         serverinfo: r?.version ?? status(),
@@ -548,11 +551,39 @@ export async function openOps(env) {
           .join('\n') || 'No matching cases'
       );
     }
-    if (action === 'setup')
-      return (
-        'channels KEY ID · authorize USER_OR_ROLE_ID viewer|mod|admin · roles ID · modules mining|external on|off · exemptions add|remove UUID · thresholds KEY NUMBER · config refresh|days|cooldown NUMBER. Channels ' +
-        channels.join(', ')
-      );
+    if (action === 'setup') {
+      if (settingUp) return 'Setup already in progress';
+      settingUp = true;
+      try {
+        const message = await provision(client, guild, uid, value, c.channels, async (key, target) => {
+          writing = writing
+            .catch(() => {})
+            .then(async () => {
+              if (c.channels[key]) throw Error('Channel changed during setup');
+              const entry = [Date.now(), uid, name, action, key + ' ' + target];
+              const updated = { ...c.channels, [key]: target };
+              const audit = [entry, ...c.audit].slice(0, 300);
+              if (!valid({ ...c, channels: updated })) throw Error('Invalid channel');
+              await persist({ ...c, channels: updated, audit });
+              c.channels[key] = target;
+              c.audit.unshift(entry);
+              c.audit.length = Math.min(c.audit.length, 300);
+            });
+          await writing;
+        });
+        return (
+          message +
+          (c.channels.bridge && env.OPTIMUS_RELAY !== 'true'
+            ? ' Enable OPTIMUS_RELAY=true on the bot to use relay.'
+            : '')
+        );
+      } catch (e) {
+        console.warn('Setup paused', e.code ?? e.name);
+        return 'Setup paused. Check channel permissions and storage, then repeat the same mode. Saved channels are retained.';
+      } finally {
+        settingUp = false;
+      }
+    }
     if (action === 'audit') return JSON.stringify(c.audit.slice(0, 8));
     if (action === 'plugins')
       return live() ? (value === 'changes' ? watch.show() : plugins.show(value)) : state();

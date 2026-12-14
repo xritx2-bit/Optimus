@@ -1,3 +1,4 @@
+import { optionsFor } from './fields.mjs';
 export const groups = {
   monitor: 'dashboard cpu ram tps mspt history report refresh',
   maintenance: 'start end status notice',
@@ -6,7 +7,7 @@ export const groups = {
     'setup config authorize revoke permissions channels roles thresholds modules exemptions plugins diagnostics reload audit',
 };
 export const general = 'help status players serverinfo uptime ping'.split(' ');
-export const definitions = [
+export const legacy = [
   {
     type: 1,
     name: 'relay',
@@ -33,3 +34,11 @@ export const definitions = [
     })),
   })),
 ];
+
+export const definitions = legacy.map((c) =>
+  c.name === 'relay'
+    ? { ...c, options: optionsFor(c.name) }
+    : groups[c.name]
+      ? { ...c, options: c.options.map((a) => ({ ...a, options: optionsFor(c.name, a.name) })) }
+      : c,
+);
