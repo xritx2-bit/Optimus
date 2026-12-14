@@ -52,6 +52,9 @@ export async function start(client, guild, env) {
     OPTIMUS_RELAY: env.OPTIMUS_RELAY,
     OPTIMUS_MAINTENANCE_EVENTS: env.OPTIMUS_MAINTENANCE_EVENTS,
     OPTIMUS_MONITOR_DELIVERY: env.OPTIMUS_MONITOR_DELIVERY,
+    MAINTENANCE_ROLE_ID: env.MAINTENANCE_ROLE_ID,
+    OPTIMUS_ANNOUNCEMENT_CHANNEL_ID: env.OPTIMUS_ANNOUNCEMENT_CHANNEL_ID,
+    OPTIMUS_MONITORING_CHANNEL_ID: env.OPTIMUS_MONITORING_CHANNEL_ID,
   });
   let enabledIds;
   if (env.OPTIMUS_AUTO_REGISTER === 'true') {
@@ -71,7 +74,10 @@ export async function start(client, guild, env) {
     // Ignore checkout buttons before any authorization, deferral or error handling.
     if (i.customId != null && !i.customId.startsWith('optimus:')) return;
     try {
-      if (enabledIds && i.isChatInputCommand() && !enabledIds.has(i.commandId)) return;
+      if (enabledIds && i.isChatInputCommand() && !enabledIds.has(i.commandId)) {
+        if (i.guildId === guild && i.commandName === 'optimus') await i.reply({ content: 'Optimus command registration is outdated. Contact the bot owner.', flags: 64 });
+        return;
+      }
       await dispatch(ops, guild, i, definitions);
     } catch (e) {
       console.warn('Management command failed', e.name);
