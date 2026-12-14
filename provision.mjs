@@ -1,4 +1,4 @@
-const bundles = [
+export const bundles = [
   { key: 'status', name: 'server-status', routes: ['status', 'news', 'updates'] },
   { key: 'bridge', name: 'minecraft-chat', routes: ['bridge'] },
   {

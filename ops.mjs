@@ -1,3 +1,4 @@
+import { card, dashboard, response } from './cards.mjs';
 import { readInput } from './fields.mjs';
 import { provision } from './provision.mjs';
 import { pluginWatch } from './plugin-health.mjs';
@@ -194,7 +195,9 @@ export async function openOps(env) {
     if (rendering) return 'Chart generation busy. Retry shortly.';
     try {
       rendering = chart(c.history, range);
-      return { files: [{ attachment: await rendering, name: 'everfall.png' }] };
+      const embed = card('Performance history', 'Last ' + range + '   ·   Minecraft server metrics');
+      embed.image = { url: 'attachment://everfall.png' };
+      return { embeds: [embed], files: [{ attachment: await rendering, name: 'everfall.png' }] };
     } finally {
       rendering = null;
     }
@@ -220,7 +223,11 @@ export async function openOps(env) {
         load = Math.max(r?.cpu ?? 0, r?.ram ?? 0);
       if (r && c.channels.system)
         await safe(
-          watch.notify((content) => post('system', { content }), Date.now(), c.settings.cooldown * 1000),
+          watch.notify(
+            (content) => post('system', { embeds: [card('Plugin health', content, [], 0xffbb58)] }),
+            Date.now(),
+            c.settings.cooldown * 1000,
+          ),
         );
       const color =
         !r || load >= c.settings.red || r.mspt >= 50
@@ -230,22 +237,16 @@ export async function openOps(env) {
             : 0x4fd69b;
       if (c.channels.system && color === 0xeb5965 && Date.now() > nextWarning) {
         nextWarning = Date.now() + c.settings.cooldown * 1000;
-        await safe(post('system', { content: 'Health warning \u00b7 ' + report() }));
+        await safe(
+          post('system', {
+            embeds: [{ ...dashboard(r, status(), c.settings), title: 'Performance alert', color: 0xf46680 }],
+          }),
+        );
       }
       await safe(
-        post(
-          'status',
-          { content: '🌸 Everfall SMP · ' + status() + (r ? ' · ' + r.players + ' players' : '') },
-          true,
-        ),
+        post('status', { content: '', embeds: [dashboard(r, status(), c.settings, '', true)] }, true),
       );
-      await safe(
-        post(
-          'vitals',
-          { embeds: [{ title: 'Everfall • Realm vitals', color, description: report() }] },
-          true,
-        ),
-      );
+      await safe(post('vitals', { content: '', embeds: [dashboard(r, status(), c.settings)] }, true));
       if (c.channels.history && !rendering)
         await safe(plot('1h').then((result) => post('history', { attachments: [], ...result }, true)));
       await save();
@@ -638,6 +639,17 @@ export async function openOps(env) {
     return writing;
   }
   return {
+    present(i, result) {
+      return response(i, result, {
+        r: live(),
+        status: status(),
+        c,
+        relay: env.OPTIMUS_RELAY === 'true',
+        summary: watch.summary(),
+      });
+    },
+    access,
+    isOwner: (id) => owners.includes(id),
     moderator: (i) => access(i) >= 2,
     accept,
     run,

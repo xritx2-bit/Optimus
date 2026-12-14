@@ -1,4 +1,27 @@
+import { general } from './groups.mjs';
 const actions = ['evidence', 'history', 'dismiss', 'falsepositive', 'note'];
+
+function channelReply(ops, i, command) {
+  const name = command.commandName;
+  if (general.includes(name) || name === 'relay') return true;
+  if (name === 'maintenance' && command.options.getSubcommand(false) === 'status') return true;
+  const level = { monitor: 1, security: 2, maintenance: 3, optimus: 4 }[name];
+  if (!level || !(ops.access?.(command) >= level)) return false;
+  // Use the channel's role boundary, but exclude threads and individual guest grants.
+  const ch = i.channel;
+  if (ch?.type !== 0 || ch.guildId !== i.guildId || !ch.guild?.roles?.everyone) return false;
+  if (ch.permissionsFor(ch.guild.roles.everyone)?.has('ViewChannel') !== false) return false;
+  const overwrites = ch.permissionOverwrites?.cache;
+  if (!overwrites) return false;
+  return !overwrites.some(
+    (o) =>
+      o.type === 1 &&
+      o.allow.has('ViewChannel') &&
+      o.id !== i.client?.user?.id &&
+      o.id !== i.user.id &&
+      !ops.isOwner?.(o.id),
+  );
+}
 export function controls(id) {
   return [
     {
@@ -52,10 +75,10 @@ export async function dispatch(ops, guild, i, definitions) {
       options: { getSubcommand: () => action, getString: () => value },
     };
   } else if (!i.isChatInputCommand() || !definitions.some((x) => x.name === i.commandName)) return;
-  await i.deferReply({ flags: 64 });
+  await i.deferReply(channelReply(ops, i, command) ? {} : { flags: 64 });
   const result = await ops.run(command);
   await i.editReply({
     allowedMentions: { parse: [] },
-    ...(typeof result === 'string' ? { content: result.slice(0, 1950) } : result),
+    ...ops.present(command, result),
   });
 }
