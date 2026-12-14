@@ -43,6 +43,13 @@ const fields = {
         { name: 'Create channels with public status and public Minecraft relay', value: 'public' },
       ],
     },
+    field('staff', 'Trusted staff role for private logs, cases and monitoring', 8, false),
+    choice(
+      'access',
+      'Optimus command level for staff. New roles default to viewer',
+      'viewer mod admin',
+      false,
+    ),
   ],
   'optimus.channels': [
     choice('purpose', 'Channel purpose', routes),
@@ -80,6 +87,7 @@ export function readInput(i, action) {
   if (old) return String(old.value).trim();
   const name = i.commandName;
   const parts = optionsFor(name, action).map((f) => String(opts.get(f.name)?.value ?? '').trim());
+  if (name === 'optimus' && action === 'setup') return parts[0];
   if (name === 'maintenance' && action === 'start')
     return parts
       .join(' | ')

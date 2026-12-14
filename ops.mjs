@@ -556,22 +556,49 @@ export async function openOps(env) {
       if (settingUp) return 'Setup already in progress';
       settingUp = true;
       try {
-        const message = await provision(client, guild, uid, value, c.channels, async (key, target) => {
+        const roleId = i.options.get?.('staff')?.value;
+        const requested = i.options.get?.('access')?.value;
+        if (requested && !roleId) return 'Select a staff role before choosing access.';
+        if (roleId && (!id(roleId) || roleId === guild)) return 'Select a staff role other than @everyone.';
+        const tier = requested ?? c.access[roleId] ?? 'viewer';
+        if (!['viewer', 'mod', 'admin'].includes(tier)) return 'Invalid staff access level.';
+        const message = await provision(
+          client,
+          guild,
+          uid,
+          value,
+          c.channels,
+          async (key, target) => {
+            writing = writing
+              .catch(() => {})
+              .then(async () => {
+                if (c.channels[key]) throw Error('Channel changed during setup');
+                const entry = [Date.now(), uid, name, action, key + ' ' + target];
+                const updated = { ...c.channels, [key]: target };
+                const audit = [entry, ...c.audit].slice(0, 300);
+                if (!valid({ ...c, channels: updated })) throw Error('Invalid channel');
+                await persist({ ...c, channels: updated, audit });
+                c.channels[key] = target;
+                c.audit.unshift(entry);
+                c.audit.length = Math.min(c.audit.length, 300);
+              });
+            await writing;
+          },
+          roleId,
+        );
+        if (roleId && /^(Configured |All channels)/.test(message)) {
           writing = writing
             .catch(() => {})
             .then(async () => {
-              if (c.channels[key]) throw Error('Channel changed during setup');
-              const entry = [Date.now(), uid, name, action, key + ' ' + target];
-              const updated = { ...c.channels, [key]: target };
-              const audit = [entry, ...c.audit].slice(0, 300);
-              if (!valid({ ...c, channels: updated })) throw Error('Invalid channel');
-              await persist({ ...c, channels: updated, audit });
-              c.channels[key] = target;
+              const entry = [Date.now(), uid, name, action, 'staff ' + roleId + ' ' + tier];
+              const access = { ...c.access, [roleId]: tier };
+              await persist({ ...c, access, audit: [entry, ...c.audit].slice(0, 300) });
+              c.access = access;
               c.audit.unshift(entry);
               c.audit.length = Math.min(c.audit.length, 300);
             });
           await writing;
-        });
+        }
         return (
           message +
           (c.channels.bridge && env.OPTIMUS_RELAY !== 'true'

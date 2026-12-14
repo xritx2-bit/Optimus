@@ -19,7 +19,7 @@ export function card(title, description, fields = [], color = violet, at = Date.
     timestamp: new Date(at).toISOString(),
   };
 }
-function setup(text, c, relay) {
+function setup(text, c, relay, roleId) {
   const preview = text.startsWith('Missing assignments');
   const success = /^(Configured |All channels)/.test(text);
   if (!preview && !success) return card('Channel setup', text, [], gold);
@@ -44,16 +44,26 @@ function setup(text, c, relay) {
     fields.push(
       field(
         'Choose a mode in /optimus setup',
-        '**Private**  ·  Restrict all new channels to you, admins and Optimus.\n**Public**  ·  Open status and chat to members. Keep staff monitoring private.',
+        '**Private**  ·  You, admins, Optimus and the selected staff role.\n**Public**  ·  Members can read status and use chat. Staff monitoring stays private.',
       ),
     );
   else
     fields.push(
       field(
         'Next steps',
-        'Use `/monitor refresh` to update dashboards. Grant staff access to their channel separately.',
+        'Use `/monitor refresh` to update dashboards. Existing manual channel permissions stay unchanged.',
       ),
     );
+  fields.push(
+    field(
+      'Staff permissions',
+      preview
+        ? 'Select **staff** for access to private logs and cases. **Access** controls commands. New roles default to viewer.'
+        : roleId
+          ? '<@&' + roleId + '>   ·   ' + label(c.access[roleId]) + ' commands   ·   Private log access'
+          : 'No role selected. Run setup again with a staff role to grant access.',
+    ),
+  );
   if (!relay)
     fields.push(field('Chat relay is off', 'Set `OPTIMUS_RELAY=true` on the bot and enable relay in Paper.'));
   return card(
@@ -134,7 +144,7 @@ export function response(i, result, { r, status, c, relay, summary }) {
   let embed;
   if (result === 'Access denied')
     embed = card('Access denied', 'Ask an Optimus owner for the required permission.', [], rose);
-  else if (key === 'optimus.setup') embed = setup(result, c, relay);
+  else if (key === 'optimus.setup') embed = setup(result, c, relay, i.options.get?.('staff')?.value);
   else if (key === 'help')
     embed = card('Command guide', 'Select a command in Discord to see its options.', [
       field('Everyone', '`/status`  `/players`  `/serverinfo`  `/uptime`  `/ping`  `/relay`'),

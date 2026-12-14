@@ -24,7 +24,17 @@ export async function ensureCommands(client, guild, appId) {
     let cmd = current.find((c) => c.type === 1 && c.name === definition.name);
     if (cmd && JSON.stringify(shape(cmd)) !== JSON.stringify(shape(definition))) {
       const previous = legacy.find((d) => d.name === definition.name);
-      if (JSON.stringify(shape(cmd)) !== JSON.stringify(shape(previous))) {
+      const compact = definition.name === 'optimus' && {
+        ...definition,
+        options: definition.options.map((a) =>
+          a.name === 'setup' ? { ...a, options: a.options.slice(0, 1) } : a,
+        ),
+      };
+      if (
+        ![previous, compact]
+          .filter(Boolean)
+          .some((v) => JSON.stringify(shape(cmd)) === JSON.stringify(shape(v)))
+      ) {
         console.warn('Optimus skipped conflicting command /' + definition.name);
         continue;
       }
