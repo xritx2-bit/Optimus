@@ -1,0 +1,197 @@
+{
+  "ajLeaderboards": {
+    "version": "2.11.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "AntiXray": {
+    "version": "4.2.1",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "AuctionHouse": {
+    "version": "1.5.7",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "AuthMe": {
+    "version": "5.7.0-FORK-b53",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "BetterRTP": {
+    "version": "3.6.13",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "ClearLag": {
+    "version": "3.2.2",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "DecentHolograms": {
+    "version": "2.10.2",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "DeluxeHub": {
+    "version": "3.8.6",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "DeluxeMenus": {
+    "version": "1.14.1-Release",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "EconomyShopGUI": {
+    "version": "7.3.4",
+    "loader": "Paper",
+    "enabledAtStartup": true
+  },
+  "Essentials": {
+    "version": "2.22.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "EssentialsSpawn": {
+    "version": "2.22.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "EverfallDelivery": {
+    "version": "2.0.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "EverfallLoginAudit": {
+    "version": "1.1.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "EverfallServerPulse": {
+    "version": "1.1.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "ExcellentCrates": {
+    "version": "7.2.0",
+    "loader": "Paper",
+    "enabledAtStartup": true
+  },
+  "FancyHolograms": {
+    "version": "2.12.0",
+    "loader": "Paper",
+    "enabledAtStartup": true
+  },
+  "FancyNpcs": {
+    "version": "2.12.1",
+    "loader": "Paper",
+    "enabledAtStartup": true
+  },
+  "floodgate": {
+    "version": "2.2.5-SNAPSHOT (b141-81b65cc)",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "Frostlight": {
+    "version": "1.11.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "Geyser-Spigot": {
+    "version": "2.12.2-SNAPSHOT",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "GriefPrevention": {
+    "version": "16.18.8",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "LuckPerms": {
+    "version": "5.5.71",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "Maintenance": {
+    "version": "5.1.1",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "Multiverse-Core": {
+    "version": "5.8.2",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "nightcore": {
+    "version": "2.16.7",
+    "loader": "Paper",
+    "enabledAtStartup": true
+  },
+  "OnePlayerSleep": {
+    "version": "1.3.0",
+    "loader": "Bukkit",
+    "enabledAtStartup": false
+  },
+  "PlaceholderAPI": {
+    "version": "2.12.3",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "PlayerKits2": {
+    "version": "1.24.4",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "SimpleScoreboard": {
+    "version": "1.1.1",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "SkinsRestorer": {
+    "version": "15.12.7",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "SmartSpawner": {
+    "version": "1.9.0",
+    "loader": "Paper",
+    "enabledAtStartup": true
+  },
+  "SpearAttributeSwapFixer": {
+    "version": "2.3.1",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "TAB": {
+    "version": "6.2.1",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "Vault": {
+    "version": "1.7.3-b131",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "ViaBackwards": {
+    "version": "5.12.3",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "ViaVersion": {
+    "version": "5.13.1-SNAPSHOT",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "WorldEdit": {
+    "version": "7.4.6+7648-00664b0",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  },
+  "WorldGuard": {
+    "version": "7.0.21+2424-da30a99",
+    "loader": "Bukkit",
+    "enabledAtStartup": true
+  }
+}
