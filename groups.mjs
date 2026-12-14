@@ -39,6 +39,18 @@ export const definitions = legacy.map((c) =>
   c.name === 'relay'
     ? { ...c, options: optionsFor(c.name) }
     : groups[c.name]
-      ? { ...c, options: c.options.map((a) => ({ ...a, options: optionsFor(c.name, a.name) })) }
+      ? {
+          ...c,
+          options: c.options.map((a) => ({
+            ...a,
+            options: a.name === 'channels' ? [] : optionsFor(c.name, a.name),
+          })),
+        }
       : c,
 );
+
+definitions.push({
+  type: 1,
+  name: 'setup',
+  description: 'Create missing server channels and open the Optimus channel manager',
+});

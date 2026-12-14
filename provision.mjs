@@ -1,9 +1,15 @@
 export const bundles = [
-  { key: 'status', name: 'server-status', routes: ['status', 'news', 'updates'] },
-  { key: 'bridge', name: 'minecraft-chat', routes: ['bridge'] },
+  {
+    key: 'status',
+    name: 'server-status',
+    label: 'Server status & news',
+    routes: ['status', 'news', 'updates'],
+  },
+  { key: 'bridge', name: 'minecraft-chat', label: 'Minecraft chat', routes: ['bridge'] },
   {
     key: 'staff',
     name: 'optimus-staff',
+    label: 'Private alerts & monitoring',
     routes: [
       'vitals',
       'history',

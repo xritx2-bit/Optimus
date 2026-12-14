@@ -1,4 +1,54 @@
 import { general } from './groups.mjs';
+import { bundles } from './provision.mjs';
+import { card } from './cards.mjs';
+
+async function channelPanel(ops, i, selection) {
+  if (!ops.isOwner(i.user.id))
+    return i.reply({ content: 'Only an Optimus owner can configure channels.', flags: 64 });
+  const command = (action, values = {}) => ({
+    guildId: i.guildId,
+    user: i.user,
+    member: i.member,
+    commandName: 'optimus',
+    options: { getSubcommand: () => action, get: (k) => (values[k] ? { value: values[k] } : null) },
+  });
+  if (selection) await i.deferUpdate();
+  else await i.deferReply(channelReply(ops, i, command('channels')) ? {} : { flags: 64 });
+  let notice = 'Choose a text channel below. Each choice saves immediately.';
+  if (selection) {
+    const id = i.values[0];
+    const result = await ops.run(
+      command('channels', { purpose: 'group-' + selection, action: 'set', channel: id }),
+    );
+    notice =
+      result === 'Saved'
+        ? 'Saved ' + bundles.find((b) => b.key === selection).label + ' → <#' + id + '>'
+        : result;
+  } else if (i.commandName === 'setup') {
+    notice = await ops.run(command('setup', { mode: 'public' }));
+  }
+  const { channels } = JSON.parse(await ops.run(command('config')));
+  const fields = bundles.map((b) => {
+    const ids = [...new Set(b.routes.map((k) => channels[k]).filter(Boolean))];
+    return { name: b.label, value: ids.map((id) => '<#' + id + '>').join('  ') || 'Unassigned' };
+  });
+  const embed = card('Channel manager', notice, fields, notice.startsWith('Saved') ? 0x39cda3 : 0x9484ff);
+  embed.footer.text = 'Choose to reassign • Existing channels and their permissions stay intact';
+  const components = bundles.map((b) => ({
+    type: 1,
+    components: [
+      {
+        type: 8,
+        custom_id: 'optimus:route:' + b.key,
+        placeholder: 'Change ' + b.label.toLowerCase(),
+        channel_types: [0],
+        min_values: 1,
+        max_values: 1,
+      },
+    ],
+  }));
+  return i.editReply({ embeds: [embed], components, allowedMentions: { parse: [] } });
+}
 const actions = ['evidence', 'history', 'dismiss', 'falsepositive', 'note'];
 
 function channelReply(ops, i, command) {
@@ -37,6 +87,11 @@ export function controls(id) {
 }
 export async function dispatch(ops, guild, i, definitions) {
   if (i.guildId !== guild) return;
+  if (i.isChannelSelectMenu?.()) {
+    const selected = bundles.find((b) => i.customId === 'optimus:route:' + b.key);
+    if (selected) return channelPanel(ops, i, selected.key);
+    return;
+  }
   let command = i;
   if (i.isButton() || i.isModalSubmit()) {
     const match = /^optimus:(evidence|history|dismiss|falsepositive|note):(\d{13}-\d{1,16})$/.exec(
@@ -75,6 +130,11 @@ export async function dispatch(ops, guild, i, definitions) {
       options: { getSubcommand: () => action, getString: () => value },
     };
   } else if (!i.isChatInputCommand() || !definitions.some((x) => x.name === i.commandName)) return;
+  if (
+    command.commandName === 'setup' ||
+    (command.commandName === 'optimus' && command.options.getSubcommand(false) === 'channels')
+  )
+    return channelPanel(ops, i);
   await i.deferReply(channelReply(ops, i, command) ? {} : { flags: 64 });
   const result = await ops.run(command);
   await i.editReply({

@@ -20,6 +20,7 @@ function shape(c) {
 const same = (a, b) => JSON.stringify(shape(a)) === JSON.stringify(shape(b));
 function knownCommand(cmd, definition) {
   const previous = legacy.find((d) => d.name === definition.name);
+  if (!previous) return false;
   if (same(cmd, previous)) return true;
   if (
     !Object.hasOwn(groups, definition.name) ||

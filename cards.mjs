@@ -33,8 +33,8 @@ function setup(text, c, relay, roleId) {
     const pending = b.routes.some((k) => !c.channels[k]);
     const destinations = ids.map((id) => '<#' + id + '>').join(' ');
     return field(
-      ['01   Server status', '02   Minecraft chat', '03   Staff monitoring'][i],
-      (destinations || '**#' + b.name + '**') +
+      b.label,
+      (destinations || b.label) +
         (pending ? (ids.length ? '   ·   Partly assigned' : '   ·   Planned') : '') +
         '\n' +
         descriptions[i],
@@ -150,7 +150,10 @@ export function response(i, result, { r, status, c, relay, summary }) {
       field('Everyone', '`/status`  `/players`  `/serverinfo`  `/uptime`  `/ping`  `/relay`'),
       field('Monitoring', '`/monitor dashboard` for live metrics\n`/monitor history` for graphs'),
       field('Staff', '`/security alerts` to review cases\n`/maintenance start` to announce downtime'),
-      field('Owners', '`/optimus setup` for channels\n`/optimus authorize` for staff access'),
+      field(
+        'Owners',
+        '`/setup` to create channels · `/optimus channels` to edit\n`/optimus authorize` for staff access',
+      ),
     ]);
   else if (key === 'status') embed = dashboard(r, status, c.settings, '', true);
   else if (['monitor.dashboard', 'monitor.report', 'optimus.diagnostics'].includes(key)) {
@@ -197,9 +200,20 @@ export function response(i, result, { r, status, c, relay, summary }) {
       field('Alert role', c.role ? '<@&' + c.role + '>' : 'Unassigned'),
       field(
         'Channels',
-        Object.entries(c.channels)
-          .map(([k, id]) => label(k) + '   <#' + id + '>')
-          .join('\n') || 'Run `/optimus setup` to assign channels.',
+        bundles
+          .map((b) => {
+            const ids = [...new Set(b.routes.map((k) => c.channels[k]).filter(Boolean))];
+            return (
+              b.label +
+              '   ' +
+              (ids.length === 0
+                ? 'Unassigned'
+                : ids.length === 1
+                  ? '<#' + ids[0] + '>'
+                  : ids.length + ' existing channels')
+            );
+          })
+          .join('\n'),
       ),
     ]);
   } else if (key === 'optimus.permissions' && result.startsWith('{')) {

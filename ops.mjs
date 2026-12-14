@@ -1,6 +1,6 @@
 import { card, dashboard, response } from './cards.mjs';
 import { readInput } from './fields.mjs';
-import { provision } from './provision.mjs';
+import { provision, bundles } from './provision.mjs';
 import { pluginWatch } from './plugin-health.mjs';
 import { inventory } from './inventory.mjs';
 import { controls } from './controls.mjs';
@@ -640,7 +640,41 @@ export async function openOps(env) {
         if (action !== 'reload') {
           const numeric = action === 'config' || action === 'thresholds';
           if (more.length && !numeric) return 'Invalid arguments';
-          if (action === 'channels' && channels.includes(k) && v === 'off') delete d.channels[k];
+          if (action === 'channels' && k.startsWith('group-')) {
+            const bundle = bundles.find((b) => 'group-' + b.key === k);
+            if (!bundle || (!id(v) && v !== 'off')) return 'Select a channel or choose off.';
+            if (v !== 'off') {
+              const target = await client?.channels.fetch(v);
+              if (target?.guildId !== guild || target.type !== 0)
+                return 'Choose a text channel on this server.';
+              if (
+                target.guild.members?.me &&
+                !target
+                  .permissionsFor(target.guild.members.me)
+                  ?.has([
+                    'ViewChannel',
+                    'SendMessages',
+                    'EmbedLinks',
+                    'ReadMessageHistory',
+                    ...(bundle.key === 'staff' ? ['AttachFiles'] : []),
+                  ])
+              )
+                return 'Optimus needs permission to view, post and embed here. Staff graphs also require Attach Files.';
+              if (
+                bundle.key === 'staff' &&
+                target.permissionsFor(target.guild.roles.everyone)?.has('ViewChannel') !== false
+              )
+                return 'Choose a private staff channel hidden from @everyone.';
+              if (
+                bundles.some((b) => b.key !== bundle.key && b.routes.some((route) => d.channels[route] === v))
+              )
+                return 'That channel already has another purpose. Choose a separate channel.';
+            }
+            for (const route of bundle.routes) {
+              if (v === 'off') delete d.channels[route];
+              else d.channels[route] = v;
+            }
+          } else if (action === 'channels' && channels.includes(k) && v === 'off') delete d.channels[k];
           else if (action === 'roles' && k === 'off' && !v) d.role = undefined;
           else if (action === 'channels' && channels.includes(k) && id(v)) d.channels[k] = v;
           else if (action === 'roles' && id(k) && k !== guild && !v) d.role = k;
