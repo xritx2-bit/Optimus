@@ -500,7 +500,7 @@ export async function openOps(env) {
     }
     if (general.includes(name))
       return {
-        help: 'Public /status /players /serverinfo /uptime /ping. Staff /monitor history range:15m|1h|6h|24h|7d, /security evidence case:case-id. Admin /maintenance start reason and eta. Owner /optimus setup.',
+        help: 'Public /status /players /serverinfo /uptime /ping. Staff /monitor history range:15m|1h|6h|24h|7d, /security evidence case_id:case-id. Admin /maintenance start reason and eta. Owner /optimus setup.',
         status: status(),
         players: r ? r.players + ' / ' + n(r.capacity) : status(),
         serverinfo: r?.version ?? status(),
@@ -638,16 +638,23 @@ export async function openOps(env) {
           return 'Invalid configuration';
         const d = structuredClone(Object.fromEntries(fields.map((key) => [key, source[key]])));
         if (action !== 'reload') {
-          if (more.length) return 'Invalid arguments';
+          const numeric = action === 'config' || action === 'thresholds';
+          if (more.length && !numeric) return 'Invalid arguments';
           if (action === 'channels' && channels.includes(k) && v === 'off') delete d.channels[k];
           else if (action === 'roles' && k === 'off' && !v) d.role = undefined;
           else if (action === 'channels' && channels.includes(k) && id(v)) d.channels[k] = v;
           else if (action === 'roles' && id(k) && k !== guild && !v) d.role = k;
           else if (action === 'authorize' && id(k) && k !== guild) d.access[k] = v;
           else if (action === 'revoke' && id(k) && !v) delete d.access[k];
-          else if (['config', 'thresholds'].includes(action) && Object.hasOwn(defaults, k))
-            d.settings[k] = Number(v);
-          else if (action === 'modules' && ['mining', 'external'].includes(k) && ['on', 'off'].includes(v))
+          else if (numeric) {
+            const allowed =
+              action === 'config' ? ['refresh', 'days', 'cooldown'] : ['warn', 'red', 'high', 'critical'];
+            const args = value.split(/\s+/);
+            for (let j = 0; j < args.length; j += 2) {
+              if (!allowed.includes(args[j]) || !/^\d+$/.test(args[j + 1] ?? '')) return 'Invalid settings';
+              d.settings[args[j]] = Number(args[j + 1]);
+            }
+          } else if (action === 'modules' && ['mining', 'external'].includes(k) && ['on', 'off'].includes(v))
             d[k] = v === 'on';
           else if (action === 'exemptions' && uuid(v) && ['add', 'remove'].includes(k))
             d.trusted = k === 'add' ? [...new Set([...d.trusted, v])] : d.trusted.filter((x) => x !== v);

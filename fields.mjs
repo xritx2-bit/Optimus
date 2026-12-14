@@ -77,6 +77,43 @@ const fields = {
   ],
   'optimus.plugins': [field('page', 'Page number, export or changes', 3, false)],
 };
+export const previousFields = structuredClone(fields);
+const integer = (name, description, min_value, max_value) => ({
+  name,
+  description,
+  type: 4,
+  required: false,
+  min_value,
+  max_value,
+});
+const settings = {
+  config: [
+    ['refresh', integer('refresh_seconds', 'Dashboard interval in seconds (30–3600). Example: 60', 30, 3600)],
+    ['days', integer('history_days', 'Days of performance history to keep (1–7)', 1, 7)],
+    ['cooldown', integer('cooldown_seconds', 'Seconds between alerts (60–86400). Example: 300', 60, 86400)],
+  ],
+  thresholds: [
+    ['warn', integer('warning_percent', 'CPU or heap warning percentage. Must be below red.', 1, 99)],
+    ['red', integer('red_percent', 'CPU or heap red alert percentage. Must exceed warning.', 2, 100)],
+    ['high', integer('high_score', 'Minimum suspicious activity score for alerts (60–99)', 60, 99)],
+    ['critical', integer('critical_score', 'Score for a critical alert. Must exceed high score.', 61, 100)],
+  ],
+};
+for (const [key, entries] of Object.entries(settings)) fields['optimus.' + key] = entries.map(([, f]) => f);
+fields['optimus.plugins'] = [
+  choice('view', 'List installed plugins, show changes or export the list', 'list changes export', false),
+  integer('page', 'Page of the plugin list, starting at 1', 1, 1000),
+];
+for (const key of ['evidence', 'dismiss', 'falsepositive', 'note']) {
+  fields['security.' + key][0] = {
+    ...caseId,
+    name: 'case_id',
+    description: 'Copy the case ID from a security alert',
+  };
+}
+fields['security.history'] = [
+  field('uuid_or_case', 'Minecraft UUID or case ID. Leave blank for recent cases.', 3, false),
+];
 export function optionsFor(name, action) {
   return fields[action ? name + '.' + action : name] ?? [];
 }
@@ -86,6 +123,21 @@ export function readInput(i, action) {
   const old = opts.get('value');
   if (old) return String(old.value).trim();
   const name = i.commandName;
+  if (name === 'optimus' && Object.hasOwn(settings, action)) {
+    const legacyKey = opts.get('setting') ?? opts.get('threshold');
+    if (legacyKey) return legacyKey.value + ' ' + (opts.get('number')?.value ?? '');
+    return settings[action]
+      .filter(([, f]) => opts.get(f.name) != null)
+      .map(([key, f]) => key + ' ' + opts.get(f.name).value)
+      .join(' ');
+  }
+  if (name === 'optimus' && action === 'plugins') {
+    const view = opts.get('view')?.value;
+    return String(view && view !== 'list' ? view : (opts.get('page')?.value ?? ''));
+  }
+  if (name === 'security' && opts.get('case'))
+    return [opts.get('case').value, opts.get('note')?.value].join(' ').trim();
+  if (name === 'security' && action === 'history' && opts.get('player')) return opts.get('player').value;
   const parts = optionsFor(name, action).map((f) => String(opts.get(f.name)?.value ?? '').trim());
   if (name === 'optimus' && action === 'setup') return parts[0];
   if (name === 'maintenance' && action === 'start')
