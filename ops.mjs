@@ -1,3 +1,4 @@
+import { panelMonitor, uptimeText } from './panel.mjs';
 import { card, dashboard, response } from './cards.mjs';
 import { readInput } from './fields.mjs';
 import { provision, bundles } from './provision.mjs';
@@ -136,7 +137,15 @@ export async function openOps(env) {
     if (observed === 'unknown') return 'Maintenance state unknown / ' + state();
     return state();
   };
-  const live = () => (linked && last && Date.now() - last.at <= 90000 ? last : null);
+  let panel;
+  try { panel = panelMonitor(env); } catch { console.warn('Optimus panel configuration invalid'); }
+  const live = () => {
+    if (!linked || !last || Date.now() - last.at > 90000) return null;
+    const sample = panel?.read();
+    if (!sample) return last;
+    const { at, ...resources } = sample;
+    return { ...last, ...resources, uptime: resources.uptime ?? last.uptime };
+  };
   const announcement = env.OPTIMUS_ANNOUNCEMENT_CHANNEL_ID?.trim();
   const monitoring = env.OPTIMUS_MONITORING_CHANNEL_ID?.trim();
   if ((announcement && !id(announcement)) || (monitoring && !id(monitoring)) ||
@@ -194,7 +203,7 @@ export async function openOps(env) {
       'TPS ' + n(r.tps) + ' / 20   •   MSPT ' + n(r.mspt),
       'Players ' + r.players + ' / ' + n(r.capacity) + '   •   Mean ping ' + n(r.ping) + ' ms',
       'Chunks ' + n(r.chunks) + '   •   Entities ' + n(r.entities),
-      'Server uptime ' + n(r.uptime) + ' s',
+      'Server uptime ' + uptimeText(r.uptime),
     ].join('\n');
   }
   async function plot(range) {
@@ -354,8 +363,9 @@ export async function openOps(env) {
     r.disk = r.diskUsedMiB != null && r.diskLimitMiB > 0 ? 100 * r.diskUsedMiB / r.diskLimitMiB : null;
     last = r;
     if (!c.history.length || r.at - c.history.at(-1).at >= 14500) {
+      const metrics = live() ?? r;
       c.history.push(
-        { ...Object.fromEntries(['at', 'cpu', 'ram', 'tps', 'mspt', 'players', 'ping'].map((k) => [k, r[k]])), container: true },
+        { ...Object.fromEntries(['at', 'cpu', 'ram', 'tps', 'mspt', 'players', 'ping'].map((k) => [k, metrics[k]])), container: true },
       );
       prune();
     }
@@ -491,7 +501,7 @@ export async function openOps(env) {
       footer: { text: 'Everfall SMP • Optimus' },
     }];
     const payload = action === 'notice'
-      ? { content: value }
+      ? { embeds: [{ title: 'ANNOUNCEMENT', description: value, color: 0x4fd69b, footer: { text: 'Everfall SMP • Official Announcement' }, timestamp: new Date().toISOString() }], allowedMentions: silent }
       : { content, embeds: embed, allowedMentions };
     maintenanceBusy = true;
     try {
@@ -504,8 +514,10 @@ export async function openOps(env) {
       // Do not send the role ping twice when both destinations are configured.
       const maintenancePayload = { ...payload, content: action === 'notice' ? value : undefined,
         allowedMentions: silent };
-      if (monitoring) await safe(post('status', maintenancePayload));
-      else await safe(post('maintenance', maintenancePayload));
+      if (action !== 'notice') {
+        if (monitoring) await safe(post('status', maintenancePayload));
+        else await safe(post('maintenance', maintenancePayload));
+      }
       return 'Posted';
     } finally {
       maintenanceBusy = false;
@@ -543,7 +555,7 @@ export async function openOps(env) {
         status: status(),
         players: r ? r.players + ' / ' + n(r.capacity) : status(),
         serverinfo: r?.version ?? status(),
-        uptime: r ? 'Server ' + n(r.uptime) + ' s' : status(),
+        uptime: r ? 'Server ' + uptimeText(r.uptime) : status(),
         ping: 'Gateway ' + (client?.ws.ping >= 0 ? client.ws.ping + ' ms' : 'N/A'),
       }[name];
     if (!groups[name]?.split(' ').includes(action)) return 'Unknown action';
@@ -808,7 +820,10 @@ export async function openOps(env) {
       client = bot;
       const timer = setInterval(() => safe(refresh()), 5000);
       timer.unref();
-      return () => clearInterval(timer);
+      const panelTimer = panel ? setInterval(() => safe(panel.poll()), 30000) : null;
+      if (panel) safe(panel.poll());
+      panelTimer?.unref();
+      return () => { clearInterval(timer); if (panelTimer) clearInterval(panelTimer); };
     },
   };
 }

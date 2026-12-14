@@ -52,6 +52,12 @@ export async function start(client, guild, env) {
     OPTIMUS_RELAY: env.OPTIMUS_RELAY,
     OPTIMUS_MAINTENANCE_EVENTS: env.OPTIMUS_MAINTENANCE_EVENTS,
     OPTIMUS_MONITOR_DELIVERY: env.OPTIMUS_MONITOR_DELIVERY,
+    MAINTENANCE_ROLE_ID: env.MAINTENANCE_ROLE_ID,
+    OPTIMUS_ANNOUNCEMENT_CHANNEL_ID: env.OPTIMUS_ANNOUNCEMENT_CHANNEL_ID,
+    OPTIMUS_MONITORING_CHANNEL_ID: env.OPTIMUS_MONITORING_CHANNEL_ID,
+    PANEL_URL: env.PANEL_URL,
+    PANEL_SERVER_ID: env.PANEL_SERVER_ID,
+    PANEL_API_KEY: env.PANEL_API_KEY,
   });
   let enabledIds;
   if (env.OPTIMUS_AUTO_REGISTER === 'true') {
@@ -71,11 +77,16 @@ export async function start(client, guild, env) {
     // Ignore checkout buttons before any authorization, deferral or error handling.
     if (i.customId != null && !i.customId.startsWith('optimus:')) return;
     try {
-      if (enabledIds && i.isChatInputCommand() && !enabledIds.has(i.commandId)) return;
+      if (i.isChatInputCommand() && !definitions.some((d) => d.name === i.commandName)) return;
+      if (enabledIds && i.isChatInputCommand() && !enabledIds.has(i.commandId)) {
+        await i.reply({ content: 'This Optimus command is outdated or was not registered successfully. Restart Optimus and check command registration logs.', flags: 64 });
+        return;
+      }
       await dispatch(ops, guild, i, definitions);
     } catch (e) {
       console.warn('Management command failed', e.name);
-      if (i.deferred) await i.editReply('Operation failed. Check settings and permissions.').catch(() => {});
+      if (i.deferred || i.replied) await i.editReply('Operation failed. Check settings and permissions.').catch(() => {});
+      else if (i.isRepliable()) await i.reply({ content: 'Operation failed. Check settings and permissions.', flags: 64 }).catch(() => {});
     }
   }
   client.on('interactionCreate', handleManagement);
