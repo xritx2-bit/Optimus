@@ -18,6 +18,17 @@ jobs:
           test -f paper-build/Optimus.jar || { echo 'Original plugin JAR missing'; exit 1; }
           cd paper-build
           bash build.sh
+      - name: Install antivirus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam
+      - name: Scan original and candidate
+        run: |
+          set -o pipefail
+          sha256sum paper-build/Optimus.jar paper-build/Optimus-2.1.0-candidate.jar
+          clamscan --infected --scan-archive=yes paper-build/Optimus.jar paper-build/Optimus-2.1.0-candidate.jar
       - uses: actions/upload-artifact@v4
         with:
           name: Optimus-candidate
