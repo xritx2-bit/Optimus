@@ -579,6 +579,34 @@ export async function openOps(env) {
     if (!groups[name]?.split(' ').includes(action)) return 'Unknown action';
     if (name === 'maintenance' && action === 'status') return status() + ' ' + (c.window ?? '');
     if (level < { monitor: 1, security: 2, maintenance: 3, optimus: 4 }[name]) return 'Access denied';
+    if (name === 'optimus' && ['presence', 'activity', 'profile'].includes(action)) {
+      if (!owners.includes(uid)) return 'Access denied';
+      if (!client?.isReady()) return 'Discord client not ready';
+      if (action === 'profile') {
+        if (!value || value.length > 400) return 'Invalid description';
+        await client.application.edit({ description: value });
+        return 'Application description updated';
+      }
+      return writing = writing.catch(() => {}).then(async () => {
+        const p = { status: 'online', activities: [], ...c.botPresence };
+        if (action === 'presence') {
+          if (!['online', 'idle', 'dnd', 'invisible'].includes(value)) return 'Invalid status';
+          p.status = value;
+        } else {
+          const types = { playing: 0, listening: 2, watching: 3, custom: 4 };
+          const body = value.slice(k.length).trim();
+          if (k === 'clear') p.activities = [];
+          else {
+            if (!Object.hasOwn(types, k) || !body || body.length > 128) return 'Invalid activity';
+            p.activities = [k === 'custom' ? { name: 'Custom Status', type: 4, state: body } : { name: body, type: types[k] }];
+          }
+        }
+        await persist({ ...c, botPresence: p });
+        c.botPresence = p;
+        client.user.setPresence(p);
+        return 'Discord presence saved';
+      });
+    }
     if (name === 'monitor') {
       if (action === 'history')
         return Object.hasOwn(spans, value || '1h') ? plot(value || '1h') : 'Unknown range';
@@ -866,6 +894,7 @@ export async function openOps(env) {
     },
     start(bot) {
       client = bot;
+      if (c.botPresence) client.user.setPresence(c.botPresence);
       const timer = setInterval(() => safe(refresh()), 5000);
       timer.unref();
       const panelTimer = panel ? setInterval(() => safe(panel.poll()), 30000) : null;
