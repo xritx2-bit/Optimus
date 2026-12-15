@@ -1,0 +1,4 @@
+# Prefix and suffix are inherited directly from LuckPerms.
+# Supports & legacy codes and &#RRGGBB hex colours.
+chat:
+  format: '{prefix} {player}{suffix} &8» &f{message}'
