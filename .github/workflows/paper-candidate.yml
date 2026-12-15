@@ -1,0 +1,24 @@
+name: Build Paper candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/paper-candidate]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: |
+          test -f paper-build/Optimus.jar || { echo 'Original plugin JAR missing'; exit 1; }
+          cd paper-build
+          bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Optimus-candidate
+          path: paper-build/Optimus-2.1.0-candidate.jar
