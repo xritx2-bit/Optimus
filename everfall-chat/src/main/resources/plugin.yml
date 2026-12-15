@@ -1,0 +1,12 @@
+name: EverfallChat
+version: '1.0.0'
+main: online.everfall.chat.EverfallChat
+api-version: '26.3'
+depend: [LuckPerms]
+commands:
+  everfallchat:
+    description: Manage EverfallChat
+    permission: everfallchat.admin
+permissions:
+  everfallchat.admin:
+    default: op
