@@ -1,0 +1,30 @@
+name: Build EverfallChat
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/everfall-chat]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: mvn -B -f everfall-chat/pom.xml clean package
+      - name: Scan plugin
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam
+          clamscan --infected everfall-chat/target/EverfallChat-1.0.0.jar
+          sha256sum everfall-chat/target/EverfallChat-1.0.0.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EverfallChat
+          path: everfall-chat/target/EverfallChat-1.0.0.jar
+          if-no-files-found: error
