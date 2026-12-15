@@ -1,3 +1,4 @@
+import { performanceController } from './performance.mjs';
 import { randomUUID } from 'node:crypto';
 import { panelMonitor, uptimeText } from './panel.mjs';
 import { card, dashboard, response } from './cards.mjs';
@@ -225,6 +226,8 @@ export async function openOps(env) {
       c.history.splice(0, keep < 0 ? c.history.length : keep);
     }
   }
+  const performance = performanceController();
+  let performanceCapable = false, appliedProfile = null;
   const outgoing = [];
   let pendingAnnouncement, announcementCapable = false;
   let nextRelay = 0,
@@ -364,6 +367,14 @@ export async function openOps(env) {
     r.ram = r.containerMiB != null && r.limitMiB > 0 ? 100 * r.containerMiB / r.limitMiB : null;
     r.disk = r.diskUsedMiB != null && r.diskLimitMiB > 0 ? 100 * r.diskUsedMiB / r.diskLimitMiB : null;
     last = r;
+    performanceCapable = data.performanceVersion === 1;
+    if (performanceCapable) {
+      performance.sample(live());
+      if (['quality','balanced','performance','emergency','restore'].includes(data.performanceApplied) && appliedProfile !== data.performanceApplied) {
+        appliedProfile = data.performanceApplied;
+        safe(post('status', { embeds: [card('Performance mode', 'Minecraft applied: ' + appliedProfile)] }));
+      }
+    }
     announcementCapable = data.announcementVersion === 1;
     if (pendingAnnouncement && data.announcementAck === pendingAnnouncement.id) {
       pendingAnnouncement.resolve('Broadcast confirmed by Minecraft.');
@@ -601,6 +612,13 @@ export async function openOps(env) {
       return save();
     }
     if (name === 'maintenance') return announce(action, value, audit);
+    if (name === 'optimus' && action === 'performance') {
+      if (value === 'status') return JSON.stringify({ ...performance.state(), applied: appliedProfile, compatible: performanceCapable && !!r });
+      if (!r || !performanceCapable) return 'Performance control unavailable: compatible Paper bridge required.';
+      if (!performance.select(value)) return 'Invalid performance mode';
+      await audit();
+      return 'Requested ' + value + '; check status for Minecraft acknowledgement.';
+    }
     if (name === 'optimus' && action === 'announce') {
       if (!r || !announcementCapable) return 'Minecraft announcement unavailable: install the compatible bridge and wait for telemetry.';
       if (!value || value.length > 220 || /[\x00-\x1f\x7f§]/u.test(value)) return 'Invalid announcement text';
@@ -815,6 +833,8 @@ export async function openOps(env) {
     save,
     connect() {
       plugins.reset();
+      performanceCapable = false;
+      appliedProfile = null;
       announcementCapable = false;
       linked = true;
       since = Date.now();
@@ -831,6 +851,7 @@ export async function openOps(env) {
     },
     policy: () => ({
       inventoryPage: plugins.request(),
+      ...(performanceCapable ? { performance: performance.state() } : {}),
       ...(pendingAnnouncement && announcementCapable ? { announcement: { id: pendingAnnouncement.id, message: pendingAnnouncement.message, expires: pendingAnnouncement.expires } } : {}),
       ack: c.ack,
       relay: relayEnabled(),
