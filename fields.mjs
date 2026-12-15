@@ -18,6 +18,9 @@ const number = field('number', 'New integer setting', 4);
 const routes =
   'news updates status bridge vitals history suspicious mining system maintenance control joins chat punishments security';
 const fields = {
+  'optimus.presence': [choice('status', 'Discord presence', 'online idle dnd invisible')],
+  'optimus.activity': [choice('type', 'Activity type', 'playing watching listening custom clear'), {...field('text', 'Activity text', 3, false), max_length: 128}],
+  'optimus.profile': [{...field('description', 'Application description'), max_length: 400}],
   'optimus.performance': [choice('mode', 'Performance mode', 'status auto quality balanced performance emergency restore')],
   'optimus.announce': [{ ...field('message', 'Minecraft-only announcement'), max_length: 220 }],
   relay: [{ ...field('message', 'Public message for Minecraft'), max_length: 130 }],
