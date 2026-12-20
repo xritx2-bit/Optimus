@@ -1,6 +1,6 @@
 import { MessageFlags } from 'discord.js';
 
-const interactionId = /^everfall:(paid|verify|credit):(EF[0-9A-F]{22})(?::([0-9]{17,20}))?$/;
+const interactionId = /^everfall:(paid|verify|credit|deliver|deliver-confirm):(EF[0-9A-F]{22})(?::([0-9]{17,20}))?$/;
 const isId = value => typeof value === 'string' && /^\d{17,20}$/.test(value);
 
 export function botConfiguration(env = process.env) {
@@ -50,14 +50,67 @@ async function approve(config, interaction, reference, messageId, bankReference,
     : 'Payment was saved. Click the button again to refresh the ticket card.';
 }
 
+async function markDelivered(config, interaction, reference, messageId, fetcher) {
+  const response = await fetcher(config.origin + '/api/discord/hosted-delivery/', {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.apiToken },
+    body: JSON.stringify({
+      reference,
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      messageId,
+      staffId: interaction.user.id,
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) return payload.error || 'The checkout could not confirm delivery.';
+  if (payload.state !== 'delivered') return 'The checkout did not mark this order delivered.';
+  if (payload.alreadyDelivered) return 'This order was already marked as delivered.';
+  return payload.ticketUpdated
+    ? 'Order marked as delivered.'
+    : 'Delivery saved. Refresh the ticket or check Admin → Orders.';
+}
+
 export async function handleButton(config, interaction, fetcher = fetch) {
   const [, action, ref, ticketMessageId] = interactionId.exec(interaction.customId ?? '') ?? [];
   if (!ref || interaction.guildId !== config.guildId) return;
   if (action === 'credit' ? !interaction.isModalSubmit() : !interaction.isButton()) return;
-  const messageId = action === 'credit' ? ticketMessageId : interaction.message?.id;
-  if (!isId(messageId) || (interaction.message && interaction.message.id !== messageId)) return;
+  const messageId = (action === 'credit' || action === 'deliver-confirm') ? ticketMessageId : interaction.message?.id;
+  if (!isId(messageId) || (action !== 'deliver-confirm' && interaction.message && interaction.message.id !== messageId)) return;
   if (!hasStaffRole(interaction, config.staffRoleId)) {
-    await interaction.reply({ content: 'Only assigned payment staff can mark this order paid.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: 'Only assigned fulfillment staff can manage this order.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (action === 'deliver') {
+    await interaction.reply({
+      content: 'Confirm that all purchased items for `' + ref + '` have been **manually delivered in Minecraft**?',
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+      components: [{
+        type: 1,
+        components: [{
+          type: 2,
+          style: 3,
+          label: 'Confirm delivered',
+          custom_id: 'everfall:deliver-confirm:' + ref + ':' + messageId,
+        }],
+      }],
+    });
+    return;
+  }
+  if (action === 'deliver-confirm') {
+    await interaction.deferUpdate();
+    let result;
+    try {
+      result = await markDelivered(config, interaction, ref, messageId, fetcher);
+    } catch (error) {
+      const code = error.cause?.code ?? error.code ?? error.name;
+      console.warn('Everfall delivery request failed', /^[A-Za-z0-9_]+$/.test(String(code)) ? code : 'UNKNOWN', 'origin', new URL(config.origin).hostname);
+      result = 'Could not reach the Everfall checkout. Try again shortly.';
+    }
+    await interaction.editReply({ content: result, components: [], allowedMentions: { parse: [] } });
     return;
   }
   if (action === 'verify') {
