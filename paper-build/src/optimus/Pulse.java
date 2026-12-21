@@ -29,6 +29,8 @@ final class Pulse {
    int interval = 15;
    private long previousCpu = -1L;
    private long previousTime;
+   private long lastWorldSample;
+   private boolean worldSampled;
 
    private void processLoad(Map<String, Object> var1, Runtime var2) {
       long var3 = System.nanoTime();
@@ -57,6 +59,7 @@ final class Pulse {
 
    void newSession() {
       this.inventory.requested = -1;
+      this.worldSampled = false;
       this.watch.newSession();
    }
 
@@ -93,10 +96,19 @@ final class Pulse {
       var4.put("version", Bukkit.getBukkitVersion());
       var4.put("players", Bukkit.getOnlinePlayers().size());
       var4.put("capacity", Bukkit.getMaxPlayers());
-      if (var1 <= (double)50.0F) {
+      // Player pings are inexpensive and must not disappear merely because MSPT exceeds 50.
+      Bukkit.getOnlinePlayers().stream().mapToInt(Player::getPing).filter(ping -> ping >= 0)
+         .average().ifPresent(ping -> var4.put("ping", ping));
+
+      // Sample world counters at most once a minute under moderate load.
+      // Keep the original severe-lag protection; the bot labels cached values.
+      long worldNow = System.nanoTime();
+      if (var1 <= 50.0D || (var1 <= 65.0D &&
+         (!this.worldSampled || worldNow - this.lastWorldSample >= Duration.ofMinutes(1).toNanos()))) {
          var4.put("entities", Bukkit.getWorlds().stream().mapToInt(World::getEntityCount).sum());
          var4.put("chunks", Bukkit.getWorlds().stream().mapToInt(World::getChunkCount).sum());
-         Bukkit.getOnlinePlayers().stream().mapToInt(Player::getPing).filter((var0) -> var0 >= 0).average().ifPresent((var1x) -> var4.put("ping", var1x));
+         this.lastWorldSample = worldNow;
+         this.worldSampled = true;
       }
 
       if (var1 <= (double)50.0F) {
