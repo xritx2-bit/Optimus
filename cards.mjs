@@ -79,19 +79,22 @@ function setup(text, c, relay, roleId) {
 export function dashboard(r, status, settings, extra = '', compact = false) {
   if (!r)
     return card(
-      compact ? 'Server status' : 'Server monitoring',
+      compact ? 'Survival status' : 'Survival monitoring',
       status + '\nWaiting for a fresh Minecraft sample.',
       [],
       gold,
     );
-  const load = Math.max(r.cpu ?? 0, r.ram ?? 0);
+  const stale = r.staleMetrics ?? {};
+  const load = Math.max(stale.containerCpu ? 0 : r.cpu ?? 0, stale.containerMiB ? 0 : r.ram ?? 0);
+  const cached = key => stale[key] != null ? ' · cached ' + time(stale[key]) : '';
+  const metric = (key, unit = '') => Number.isFinite(r[key]) ? num(r[key], unit) + cached(key) : 'Not reported';
   const color = compact
     ? status === 'Online'
       ? mint
       : gold
     : load >= settings.red || r.mspt >= 50
       ? rose
-      : load >= settings.warn || r.tps < 19 || status !== 'Online'
+      : load >= settings.warn || r.tps < 19 || status !== 'Online' || Object.keys(stale).length > 0
         ? gold
         : mint;
   const meter = (v) => v == null ? 'Telemetry unavailable' : '▰'.repeat(Math.max(0, Math.min(10, Math.round(v / 10)))) + '▱'.repeat(10 - Math.max(0, Math.min(10, Math.round(v / 10)))) + ' ' + num(v, '%');
@@ -102,22 +105,22 @@ export function dashboard(r, status, settings, extra = '', compact = false) {
         field('Players', players, true),
         field('TPS', num(r.tps) + ' / 20', true),
         field('Tick time', num(r.mspt, ' ms'), true),
-        field('Mean ping', num(r.ping, ' ms'), true),
-        field('Container CPU', num(r.containerCpu, '%') + ' / ' + num(r.cpuQuota, '%') + ' · ' + meter(r.cpu) + ' of quota'),
-        field('Container RAM', num(r.containerMiB == null ? null : r.containerMiB / 1024, ' GiB') + ' / ' + num(r.limitMiB == null ? null : r.limitMiB / 1024, ' GiB') + ' · ' + meter(r.ram)),
-        field('Container disk', num(r.diskUsedMiB == null ? null : r.diskUsedMiB / 1024, ' GiB') + ' / ' + num(r.diskLimitMiB == null ? null : r.diskLimitMiB / 1024, ' GiB') + ' · ' + meter(r.disk)),
-        field('World', num(r.chunks) + ' chunks   ·   ' + num(r.entities) + ' entities'),
+        field('Mean ping', metric('ping', ' ms'), true),
+        field('Container CPU', num(r.containerCpu, '%') + ' / ' + num(r.cpuQuota, '%') + ' · ' + meter(r.cpu) + ' of quota' + cached('containerCpu')),
+        field('Container RAM', num(r.containerMiB == null ? null : r.containerMiB / 1024, ' GiB') + ' / ' + num(r.limitMiB == null ? null : r.limitMiB / 1024, ' GiB') + ' · ' + meter(r.ram) + cached('containerMiB')),
+        field('Container disk', num(r.diskUsedMiB == null ? null : r.diskUsedMiB / 1024, ' GiB') + ' / ' + num(r.diskLimitMiB == null ? null : r.diskLimitMiB / 1024, ' GiB') + ' · ' + meter(r.disk) + cached('diskUsedMiB')),
+        field('World', 'Chunks: ' + metric('chunks') + ' · Entities: ' + metric('entities')),
         field('Server uptime', uptimeText(r.uptime)),
       ];
   if (extra) fields.push(field('Diagnostics', extra));
   const result = card(
-    compact ? 'Server status' : 'Server vitals',
+    compact ? 'Survival status' : 'Survival vitals',
     '**' + status + '**' + (!compact && r.version ? '   ·   ' + r.version : '') + '   ·   ' + time(r.at),
     fields,
     color,
     r.at,
   );
-  result.footer.text = 'Minecraft sample';
+  result.footer.text = 'Survival Minecraft sample';
   return result;
 }
 export function response(i, result, { r, status, c, relay, summary }) {
@@ -253,3 +256,4 @@ export function response(i, result, { r, status, c, relay, summary }) {
   }
   return { embeds: [embed] };
 }
+
