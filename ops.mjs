@@ -1,6 +1,7 @@
 import { performanceController } from './performance.mjs';
 import { randomUUID } from 'node:crypto';
 import { panelMonitor, uptimeText } from './panel.mjs';
+import { telemetryDisplay } from './telemetry.mjs';
 import { card, dashboard, response } from './cards.mjs';
 import { readInput } from './fields.mjs';
 import { provision, bundles } from './provision.mjs';
@@ -141,13 +142,21 @@ export async function openOps(env) {
   };
   let panel;
   try { panel = panelMonitor(env); } catch { console.warn('Optimus panel configuration invalid'); }
+  const telemetry = telemetryDisplay();
   const live = () => {
     if (!linked || !last || Date.now() - last.at > 90000) return null;
     const sample = panel?.read();
     if (!sample) return last;
     const { at, ...resources } = sample;
-    return { ...last, ...resources, uptime: resources.uptime ?? last.uptime };
+    // Do not replace a valid bridge metric with a missing panel field.
+    const combined = { ...last };
+    for (const group of [['containerCpu','cpuQuota','cpu'], ['containerMiB','limitMiB','ram'], ['diskUsedMiB','diskLimitMiB','disk']]) {
+      if (resources[group[0]] != null)
+        for (const key of group) combined[key] = resources[key];
+    }
+    return { ...combined, uptime: last.uptime ?? resources.uptime };
   };
+  const display = () => telemetry.read(live(), panel?.cached());
   const announcement = env.OPTIMUS_ANNOUNCEMENT_CHANNEL_ID?.trim();
   const monitoring = env.OPTIMUS_MONITORING_CHANNEL_ID?.trim();
   if ((announcement && !id(announcement)) || (monitoring && !id(monitoring)) ||
@@ -188,15 +197,25 @@ export async function openOps(env) {
     }
     return true;
   }
-  const safe = (p) => p.catch((e) => console.error('Optimus operation failed', e.code ?? e.name));
+  const operationWarnings = new Map();
+  const safe = (p) => p.catch((e) => {
+    const raw = String(e?.code ?? e?.name ?? 'UNKNOWN');
+    const code = /^[A-Za-z0-9_]+$/.test(raw) ? raw : 'UNKNOWN';
+    const now = Date.now();
+    if (now - (operationWarnings.get(code) ?? -Infinity) >= 300000) {
+      if (operationWarnings.size >= 64) operationWarnings.clear();
+      operationWarnings.set(code, now);
+      console.error('Optimus operation failed', code, '(repeated errors suppressed for 5m)');
+    }
+  });
   const n = (v) => (v == null ? 'N/A' : String(Math.round(v * 100) / 100));
   function report() {
-    const r = live();
+    const r = display();
     if (!r) return status();
     const bar = (v) =>
       v == null
         ? 'N/A'
-        : '█'.repeat(Math.min(10, Math.round(v / 10))) + '░'.repeat(10 - Math.min(10, Math.round(v / 10))) + ' ' + n(v) + '%';
+        : '█'.repeat(Math.max(0, Math.min(10, Math.round(v / 10)))) + '░'.repeat(10 - Math.max(0, Math.min(10, Math.round(v / 10)))) + ' ' + n(v) + '%';
     return [
       status() + ' · ' + r.version,
       'Container CPU ' + bar(r.cpu) + ' · ' + n(r.containerCpu) + '% / ' + n(r.cpuQuota) + '%',
@@ -206,6 +225,7 @@ export async function openOps(env) {
       'Players ' + r.players + ' / ' + n(r.capacity) + '   •   Mean ping ' + n(r.ping) + ' ms',
       'Chunks ' + n(r.chunks) + '   •   Entities ' + n(r.entities),
       'Server uptime ' + uptimeText(r.uptime),
+      ...(Object.keys(r.staleMetrics).length ? ['Cached readings: ' + Object.entries(r.staleMetrics).map(([key, at]) => key + ' <t:' + Math.floor(at / 1000) + ':R>').join(', ')] : []),
     ].join('\n');
   }
   async function plot(range) {
@@ -259,14 +279,14 @@ export async function openOps(env) {
         nextWarning = Date.now() + c.settings.cooldown * 1000;
         await safe(
           post('system', {
-            embeds: [{ ...dashboard(r, status(), c.settings), title: 'Performance alert', color: 0xf46680 }],
+            embeds: [{ ...dashboard(display(), status(), c.settings), title: r ? 'Performance alert' : 'Survival telemetry unavailable', color: r ? 0xf46680 : 0xffbb58 }],
           }),
         );
       }
       await safe(
-        post('status', { content: '', embeds: [dashboard(r, status(), c.settings, '', true)] }, true),
+        post('status', { content: '', embeds: [dashboard(display(), status(), c.settings, '', true)] }, true),
       );
-      await safe(post('vitals', { content: '', embeds: [dashboard(r, status(), c.settings)] }, true));
+      await safe(post('vitals', { content: '', embeds: [dashboard(display(), status(), c.settings)] }, true));
       if (route('history') && !rendering)
         await safe(plot('1h').then((result) => post('history', { attachments: [], ...result }, true)));
       await save();
@@ -367,6 +387,7 @@ export async function openOps(env) {
     r.ram = r.containerMiB != null && r.limitMiB > 0 ? 100 * r.containerMiB / r.limitMiB : null;
     r.disk = r.diskUsedMiB != null && r.diskLimitMiB > 0 ? 100 * r.diskUsedMiB / r.diskLimitMiB : null;
     last = r;
+    telemetry.accept(r);
     performanceCapable = data.performanceVersion === 1;
     if (performanceCapable) {
       performance.sample(live());
@@ -845,7 +866,7 @@ export async function openOps(env) {
   return {
     present(i, result) {
       return response(i, result, {
-        r: live(),
+        r: display(),
         status: status(),
         c,
         relay: env.OPTIMUS_RELAY === 'true',
@@ -867,6 +888,7 @@ export async function openOps(env) {
       linked = true;
       since = Date.now();
       last = null;
+      telemetry.reset();
     },
     disconnect() {
       plugins.reset();
@@ -904,3 +926,4 @@ export async function openOps(env) {
     },
   };
 }
+
