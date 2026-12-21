@@ -1,0 +1,22 @@
+name: Build Survival telemetry candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/paper-survival-telemetry-2.1.1]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and verify telemetry-only patch
+        run: bash paper-build/build-telemetry.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Optimus-2.1.1-telemetry-candidate
+          path: paper-build/Optimus-2.1.1-telemetry-candidate.jar
