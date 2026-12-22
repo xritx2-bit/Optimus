@@ -6,10 +6,11 @@ CP="$(cat classpath.txt)"
 bash ../paper-build/build-telemetry.sh
 BASE=../paper-build/Optimus-2.1.1-telemetry-candidate.jar
 mkdir -p out/paper out/velocity out/tool out/original out/test
-javac --release 25 -proc:none -d out/test common/AuthPacket.java test/PacketTest.java
+javac --release 25 -proc:none -d out/test common/AuthPacket.java common/SessionConfig.java test/PacketTest.java test/SessionConfigTest.java
 java -cp out/test PacketTest
-javac --release 25 -proc:none -cp "$CP" -d out/paper common/AuthPacket.java paper/ProxySessions.java
-javac --release 25 -proc:none -cp "$CP:AuthMeVelocity-4.3.0.jar" -d out/velocity common/AuthPacket.java velocity/OptimusVelocitySession.java
+java -cp out/test SessionConfigTest
+javac --release 25 -proc:none -cp "$CP" -d out/paper common/AuthPacket.java common/SessionConfig.java paper/ProxySessions.java
+javac --release 25 -proc:none -cp "$CP:AuthMeVelocity-4.3.0.jar" -d out/velocity common/AuthPacket.java common/SessionConfig.java velocity/OptimusVelocitySession.java
 cp velocity/velocity-plugin.json out/velocity/
 jar cf out/Optimus-Velocity-Session-candidate.jar -C out/velocity .
 javac --release 25 -proc:none -cp "$CP" -d out/tool tool/PatchIntegration.java

@@ -29,6 +29,15 @@ public final class OptimusVelocitySession {
     @Subscribe public void start(ProxyInitializeEvent event){
         // Consume this channel even when not configured. Never forward client-supplied auth data.
         server.getChannelRegistrar().register(CHANNEL);
+        try {
+            if (SessionConfig.bootstrap(directory)) {
+                log.info("Created velocity-session.properties in the Optimus session data folder. Configure it before restarting; session verification remains disabled.");
+                return;
+            }
+        } catch (IOException e) {
+            log.warn("Unable to initialize Optimus session config ({}). Authentication remains required.", e.getClass().getSimpleName());
+            return;
+        }
         try(InputStream in=Files.newInputStream(directory.resolve("velocity-session.properties"))){
             Properties p=new Properties();p.load(in);
             String target=p.getProperty("backend","survival");

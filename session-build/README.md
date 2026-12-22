@@ -7,3 +7,5 @@ Before production: test private/staging Survival with modern Velocity forwarding
 Configuration is opt-in. The same distinct randomly generated 32-byte key and exact registered backend name must be set in the Velocity companion's and Optimus Survival's velocity-session.properties files. Keep require-authme: true. A local AuthMe installation keeps the original behavior. If either companion is absent or verification fails, access is denied.
 
 The built candidate has no live integration tests yet. The Discord bot telemetry PR remains separate; no changes to checkout or payment code.
+
+The configuration-bootstrap revision creates `plugins/optimus-session/velocity-session.properties` on Velocity and `plugins/Optimus/velocity-session.properties` on Survival when local AuthMe is absent. The template has an empty secret and does not activate verification. Existing files are never overwritten. Restart only after configuring both with the same new, private session key.

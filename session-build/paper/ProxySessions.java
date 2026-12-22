@@ -33,7 +33,15 @@ public final class ProxySessions implements PluginMessageListener, Listener {
     public static void install(JavaPlugin plugin) {
         if(instance!=null || Bukkit.getPluginManager().getPlugin("AuthMe")!=null)return;
         Path path=plugin.getDataFolder().toPath().resolve("velocity-session.properties");
-        if(!Files.isRegularFile(path))return;
+        try {
+            if (SessionConfig.bootstrap(plugin.getDataFolder().toPath())) {
+                plugin.getLogger().info("Created velocity-session.properties in the Optimus data folder. Configure it before restarting; authentication remains required.");
+                return;
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("Unable to initialize Optimus session config (" + e.getClass().getSimpleName() + "). Authentication remains required.");
+            return;
+        }
         try(InputStream in=Files.newInputStream(path)){
             Properties p=new Properties();p.load(in);
             String backend=p.getProperty("backend","survival");
