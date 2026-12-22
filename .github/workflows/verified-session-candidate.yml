@@ -1,0 +1,21 @@
+name: Build verified Survival session candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/survival-verified-session-candidate]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash session-build/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Optimus-verified-session-candidates
+          path: session-build/out/*.jar

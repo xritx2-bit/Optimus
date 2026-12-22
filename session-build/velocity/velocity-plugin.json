@@ -1,0 +1,1 @@
+{"id":"optimus-session","name":"Optimus Velocity Session","version":"2.1.1-candidate","main":"optimus.session.OptimusVelocitySession","dependencies":[{"id":"authmevelocity","optional":false}]}
